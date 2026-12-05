@@ -5,6 +5,7 @@ from google.adk.tools import load_artifacts
 
 from app import config
 from app.context.a2a.summary_critic import create_summary_critic
+from app.context.state import save_summary_preferences, show_session_state, track_turn
 from app.agent_repo.summarizer_agent.prompt import SUMMARIZER_AGENT_INSTRUCTION
 from app.agent_repo.summarizer_agent.tools import (
     load_web_page,
@@ -33,7 +34,14 @@ summarizer_agent = LlmAgent(
         load_web_page,     # plain Python function tool, runs in our process
         # Swiss events via MCP server (mcp_servers/eventfrog).
         *([event_toolset] if event_toolset else []),
+        # Session state (short-term memory), see app/context/state/state_tools.py.
+        save_summary_preferences,  # writes user:summary_preferences
+        show_session_state,        # reads all state scopes
     ],
+    # The final answer of each turn is stored in session state as "last_summary".
+    output_key="last_summary",
+    # Counts turns in session / user / app scope and sets temp:turn_started_at.
+    before_agent_callback=track_turn,
 )
 
 

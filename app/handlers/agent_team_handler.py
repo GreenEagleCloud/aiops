@@ -18,6 +18,7 @@ from app.handlers.agent_team_app import create_agent_app
 from app.handlers.session_handler import SessionHandler
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
 from app.context.memory.memory_bank_handler import memory_bank_handler
+from app.context.state import describe_session
 
 logger = structlog.get_logger(__name__)
 
@@ -180,7 +181,12 @@ class AgentTeamHandler:
         return Content(parts=parts, role="user")
 
     async def _log_session(self) -> None:
-        """Fetch the current session and log it in a structured way."""
+        """Fetch the current session and log it in a structured way.
+
+        Logs the state (grouped by scope) and the events of the last turn
+        (author, kind, tool names, state/artifact deltas), see
+        app/context/state/session_inspector.py.
+        """
         try:
             session = await self._session_handler.service.get_session(
                 app_name=f"{self.agent_id}_app",
@@ -189,15 +195,22 @@ class AgentTeamHandler:
             )
             if session is None:
                 return
+            described = describe_session(session)
+            last_invocation = session.events[-1].invocation_id if session.events else None
             logger.info(
-                "Session state after turn",
-                session_id=session.id,
-                app_name=session.app_name,
-                user_id=session.user_id,
-                event_count=len(session.events),
-                state_keys=list(session.state.keys()),
-                state=session.state,
-                last_update_time=session.last_update_time,
+                "Session after turn",
+                session_id=described["id"],
+                app_name=described["app_name"],
+                user_id=described["user_id"],
+                event_count=described["event_count"],
+                invocation_count=described["invocation_count"],
+                last_update_time=described["last_update_time"],
+                state=described["state"],
+                turn_events=[
+                    {k: v for k, v in e.items() if k not in ("id", "invocation_id")}
+                    for e in described["events"]
+                    if e["invocation_id"] == last_invocation
+                ],
             )
         except Exception:
             logger.warning("Failed to log session state", exc_info=True)

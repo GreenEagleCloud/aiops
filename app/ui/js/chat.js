@@ -26,6 +26,8 @@ const panelAgents     = document.getElementById("panel-agents");
 const panelArtifacts  = document.getElementById("panel-artifacts");
 const panelMemory     = document.getElementById("panel-memory");
 const panelRag        = document.getElementById("panel-rag");
+const panelSession    = document.getElementById("panel-session");
+const sessionViewEl   = document.getElementById("session-view");
 const ragTabBtn       = document.getElementById("rag-tab-btn");
 const artifactListEl  = document.getElementById("artifact-list");
 const memoryListEl    = document.getElementById("memory-list");
@@ -120,6 +122,8 @@ function highlightAgent(agentId) {
   document.getElementById('artifact-agent-badge').innerHTML = badgeHtml;
   document.getElementById('memory-agent-badge').innerHTML   = badgeHtml;
   document.getElementById('rag-agent-badge').innerHTML      = badgeHtml;
+  document.getElementById('session-agent-badge').innerHTML  = badgeHtml;
+  if (panelSession.style.display !== "none") loadSession();
 
   // If current panel's tab is now hidden, fall back to agents
   var activeTab = document.querySelector(".sidebar-nav-btn.active");
@@ -138,10 +142,12 @@ function switchSidebarTab(tab) {
   panelArtifacts.style.display = (tab === "artifacts") ? "" : "none";
   panelMemory.style.display    = (tab === "memory")    ? "" : "none";
   panelRag.style.display       = (tab === "rag")       ? "" : "none";
+  panelSession.style.display   = (tab === "session")   ? "" : "none";
 
   if (tab === "artifacts") loadArtifacts();
   if (tab === "memory")    loadMemories();
   if (tab === "rag")       loadRagFiles();
+  if (tab === "session")   loadSession();
 }
 
 // ── Artifact listing ────────────────────────────────────────
@@ -216,6 +222,63 @@ function renderMemoryList(memories) {
       '</div>';
     memoryListEl.appendChild(item);
   });
+}
+
+// ── Session & state panel ───────────────────────────────────
+async function loadSession() {
+  if (!selectedAgentId) return;
+  try {
+    var resp = await fetch("/api/v1/session?agent_id=" + encodeURIComponent(selectedAgentId));
+    var data = await resp.json();
+    renderSession(data.session);
+  } catch (e) {
+    console.error("Failed to load session:", e);
+    renderSession(null);
+  }
+}
+
+function renderSession(s) {
+  if (!s) {
+    sessionViewEl.innerHTML = '<p class="session-empty">No session yet.</p>';
+    return;
+  }
+  var html =
+    '<div class="session-meta">' +
+      '<div><span>Session</span><code>' + escapeHtml(s.id) + '</code></div>' +
+      '<div><span>Events</span>' + s.event_count + ' in ' + s.invocation_count + ' turn(s)</div>' +
+      (s.last_update_time ? '<div><span>Updated</span>' + escapeHtml(formatTimestamp(s.last_update_time)) + '</div>' : '') +
+    '</div>';
+
+  html += '<h4 class="session-heading">State</h4>';
+  var anyState = false;
+  ["session", "user", "app", "temp"].forEach(function (scope) {
+    var vars = s.state[scope] || {};
+    Object.keys(vars).forEach(function (key) {
+      anyState = true;
+      var value = typeof vars[key] === "string" ? vars[key] : JSON.stringify(vars[key]);
+      html += '<div class="state-row">' +
+        '<span class="state-scope scope-' + scope + '">' + scope + '</span>' +
+        '<code class="state-key">' + escapeHtml(key) + '</code>' +
+        '<div class="state-value">' + escapeHtml(value) + '</div>' +
+      '</div>';
+    });
+  });
+  if (!anyState) html += '<p class="session-empty">No state variables.</p>';
+
+  html += '<h4 class="session-heading">Events (newest last)</h4>';
+  s.events.forEach(function (ev) {
+    var deltas = [];
+    if (ev.state_delta) deltas.push("state: " + ev.state_delta.join(", "));
+    if (ev.artifact_delta) deltas.push("artifacts: " + Object.keys(ev.artifact_delta).join(", "));
+    if (ev.transfer_to_agent) deltas.push("transfer → " + ev.transfer_to_agent);
+    html += '<div class="event-row kind-' + ev.kind + '">' +
+      '<div class="event-head"><strong>' + escapeHtml(ev.author || "") + '</strong>' +
+        '<span class="event-kind">' + ev.kind.replace("_", " ") + (ev.final ? " · final" : "") + '</span></div>' +
+      (ev.preview ? '<div class="event-preview">' + escapeHtml(ev.preview) + '</div>' : '') +
+      (deltas.length ? '<div class="event-delta">' + escapeHtml(deltas.join(" | ")) + '</div>' : '') +
+    '</div>';
+  });
+  sessionViewEl.innerHTML = html;
 }
 
 function formatTimestamp(iso) {
@@ -414,6 +477,10 @@ function handleServerMessage(data) {
     // Refresh memory list if currently viewing the memory panel
     if (panelMemory.style.display !== "none") {
       loadMemories();
+    }
+    // Refresh session view if currently viewing the session panel
+    if (panelSession.style.display !== "none") {
+      loadSession();
     }
     return;
   }

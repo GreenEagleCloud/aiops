@@ -1078,3 +1078,86 @@ header .sidebar-toggle {
 
   .sidebar-overlay.visible { display: block; }
 }
+
+/* ── Session & state panel ───────────────────────────────── */
+.session-view {
+  padding: 8px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.session-empty {
+  padding: 8px 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.session-meta div {
+  display: flex;
+  gap: 8px;
+  line-height: 1.6;
+}
+
+.session-meta span {
+  color: var(--muted);
+  min-width: 64px;
+}
+
+.session-meta code,
+.state-key {
+  font-size: 0.74rem;
+  word-break: break-all;
+}
+
+.session-heading {
+  margin: 10px 0 2px;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.state-row,
+.event-row {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--nav-hover);
+}
+
+.state-scope {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.state-value,
+.event-preview {
+  margin-top: 2px;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.event-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.event-kind,
+.event-delta {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.event-row.kind-tool_call,
+.event-row.kind-tool_result {
+  border-left: 3px solid var(--muted);
+}

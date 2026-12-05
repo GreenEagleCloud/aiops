@@ -11,6 +11,7 @@ from app import config
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
 from app.context.memory.memory_bank_handler import memory_bank_handler
 from app.context.rag.rag_engine_handler import rag_engine_handler
+from app.context.state import describe_session
 from app.handlers.session_handler import session_handler
 
 agent_router = APIRouter(prefix="/api/v1", tags=["agents"])
@@ -71,6 +72,25 @@ async def download_artifact(
         media_type=mime,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@agent_router.get("/session")
+async def get_session(
+    agent_id: str = Query(..., description="Agent ID"),
+    max_events: int = Query(50, ge=1, le=500, description="Return only the last N events"),
+) -> dict:
+    """Return the agent's current session: metadata, state by scope and events."""
+    session_id = session_handler._agent_session_mapping.get(agent_id)
+    if not session_id:
+        return {"session": None}
+    session = await session_handler.service.get_session(
+        app_name=f"{agent_id}_app",
+        user_id=config.USER_ID,
+        session_id=session_id,
+    )
+    if session is None:
+        return {"session": None}
+    return {"session": describe_session(session, max_events=max_events)}
 
 
 @agent_router.get("/memories")

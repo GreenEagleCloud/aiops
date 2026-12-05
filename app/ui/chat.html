@@ -53,6 +53,9 @@
         <button class="sidebar-nav-btn" data-tab="rag" id="rag-tab-btn" onclick="switchSidebarTab('rag')" style="display:none" title="RAG Documents">
           <span class="nav-icon">🗂️</span><span class="nav-label">RAG Docs</span>
         </button>
+        <button class="sidebar-nav-btn" data-tab="session" id="session-tab-btn" onclick="switchSidebarTab('session')" title="Session &amp; State">
+          <span class="nav-icon">🧾</span><span class="nav-label">Session</span>
+        </button>
       </nav>
 
       <div class="sidebar-panel" id="panel-agents">
@@ -83,6 +86,13 @@
         </div>
         <div id="rag-file-list" class="rag-file-list">
           <p class="rag-empty">No documents yet.</p>
+        </div>
+      </div>
+
+      <div class="sidebar-panel" id="panel-session" style="display:none">
+        <div class="current-agent-badge" id="session-agent-badge"></div>
+        <div id="session-view" class="session-view">
+          <p class="session-empty">No session yet.</p>
         </div>
       </div>
     </aside>
