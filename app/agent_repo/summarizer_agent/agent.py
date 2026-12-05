@@ -7,6 +7,7 @@ from app import config
 from app.agent_repo.summarizer_agent.prompt import SUMMARIZER_AGENT_INSTRUCTION
 from app.agent_repo.summarizer_agent.tools import (
     load_web_page,
+    event_toolset,
     url_context_tool,
     web_search_tool,
 )
@@ -29,6 +30,8 @@ summarizer_agent = LlmAgent(
         web_search_tool,   # google_search (built-in, wrapped as AgentTool)
         url_context_tool,  # url_context   (built-in, wrapped as AgentTool)
         load_web_page,     # plain Python function tool, runs in our process
+        # Swiss events via MCP server (mcp_servers/eventfrog).
+        *([event_toolset] if event_toolset else []),
     ],
 )
 

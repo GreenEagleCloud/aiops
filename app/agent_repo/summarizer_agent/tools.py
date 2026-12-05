@@ -24,6 +24,7 @@ from google.adk.tools.load_web_page import load_web_page
 from google.genai import types
 
 from app import config
+from app.context.mcp import create_event_toolset
 
 # The web sub-agents only fetch and condense content; the main agent does the
 # actual summarizing. Low thinking makes them ~3x faster (Gemini otherwise
@@ -73,4 +74,8 @@ url_context_tool = AgentTool(agent=url_context_agent)
 # Passing the plain function is enough: ADK wraps it in a FunctionTool and
 # derives the tool schema from its signature and docstring.
 
-__all__ = ["web_search_tool", "url_context_tool", "load_web_page"]
+# ── 4. Event MCP server (MCP toolset, runs in a separate process) ────────────
+# See app/context/mcp/event_toolset.py.
+event_toolset = create_event_toolset()
+
+__all__ = ["web_search_tool", "url_context_tool", "load_web_page", "event_toolset"]

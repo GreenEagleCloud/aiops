@@ -10,6 +10,7 @@ from google.adk.agents import BaseAgent
 
 from app.agent_repo.greeting_agent import greeting_agent
 from app.agent_repo.summarizer_agent import summarizer_agent
+from app.agent_repo.event_agent import event_agent
 
 
 AGENT_REGISTRY: dict[str, dict] = {
@@ -25,6 +26,12 @@ AGENT_REGISTRY: dict[str, dict] = {
         "description": "Summarizes texts, uploaded documents and web content (Google Search, URLs).",
         "icon": "📝",
         "has_artifacts": True,
+    },
+    "event_agent": {
+        "agent": event_agent,
+        "label": "Events",
+        "description": "Shows the events of the next weekend in Switzerland (Eventfrog via MCP).",
+        "icon": "🎟️",
     },
 }
 

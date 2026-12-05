@@ -1,0 +1,52 @@
+# Local container setup for the MCP servers used by the app.
+#
+#   docker compose up -d --build eventfrog-mcp       → http://localhost:8001/mcp
+#   docker compose logs -f eventfrog-mcp
+#   docker compose down
+#
+# The agent app itself runs outside of compose (uv run python agentic_ai_main.py)
+# and reaches the services via EVENTS_MCP_URL=http://localhost:8001/mcp.
+
+services:
+  eventfrog-mcp:
+    build:
+      context: ./mcp_servers/eventfrog
+    image: eventfrog-mcp:latest
+    container_name: eventfrog-mcp
+    ports:
+      - "8001:8001"
+    environment:
+      MCP_TRANSPORT: streamable-http
+      HOST: 0.0.0.0
+      PORT: "8001"
+      # Required: Eventfrog key of type "Public API: Read" (read from .env in the repo root).
+      EVENTFROG_API_KEY: ${EVENTFROG_API_KEY:?Set EVENTFROG_API_KEY in .env}
+      EVENTFROG_LANGUAGE: ${EVENTFROG_LANGUAGE:-de}
+      EVENTFROG_RADIUS_KM: ${EVENTFROG_RADIUS_KM:-10}
+      # "Next weekend" is computed in Europe/Zurich (zoneinfo in the server code).
+      TZ: Europe/Zurich
+    restart: unless-stopped
+    healthcheck:
+      # The port accepts connections → server is up (GET /mcp would need MCP headers).
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8001), 2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Previous data source, kept for reference: Ticketcorner's undocumented endpoint
+  # answers server requests with HTTP 403 (bot protection). Start it explicitly with
+  #   docker compose --profile ticketcorner up -d ticketcorner-mcp
+  ticketcorner-mcp:
+    profiles: ["ticketcorner"]
+    build:
+      context: ./mcp_servers/ticketcorner
+    image: ticketcorner-mcp:latest
+    container_name: ticketcorner-mcp
+    ports:
+      - "8002:8001"
+    environment:
+      MCP_TRANSPORT: streamable-http
+      HOST: 0.0.0.0
+      PORT: "8001"
+      TZ: Europe/Zurich

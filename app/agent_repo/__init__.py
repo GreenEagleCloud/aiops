@@ -3,10 +3,12 @@
 from .agent_registry import AGENT_REGISTRY, get_agent, list_agents
 from .greeting_agent import greeting_agent
 from .summarizer_agent import summarizer_agent
+from .event_agent import event_agent
 
 __all__ = [
 	"greeting_agent",
 	"summarizer_agent",
+	"event_agent",
 	"AGENT_REGISTRY",
 	"get_agent",
 	"list_agents",

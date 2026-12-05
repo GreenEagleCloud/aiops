@@ -74,6 +74,10 @@ SESSION_BACKEND: str = os.getenv("SESSION_BACKEND", "VERTEX" if IS_CLOUD_RUN els
 # Format: projects/{project}/locations/{location}/ragCorpora/{id}
 RAG_CORPUS: str = os.getenv("RAG_CORPUS", "")
 
+# Event MCP server (Streamable HTTP endpoint, see mcp_servers/eventfrog and
+# docker-compose.yml). Set to an empty string to disable the event tools.
+EVENTS_MCP_URL: str = os.getenv("EVENTS_MCP_URL", "http://localhost:8001/mcp")
+
 
 # ---------------------------------------------------------------------------
 # Gemini Enterprise Agent Platform initialization (formerly Vertex AI)
