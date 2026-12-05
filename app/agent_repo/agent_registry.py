@@ -22,7 +22,7 @@ AGENT_REGISTRY: dict[str, dict] = {
     "summarizer_agent": {
         "agent": summarizer_agent,
         "label": "Summarizer",
-        "description": "Summarizes pasted texts and uploaded documents (PDF, TXT, MD, DOCX).",
+        "description": "Summarizes texts, uploaded documents and web content (Google Search, URLs).",
         "icon": "📝",
         "has_artifacts": True,
     },
