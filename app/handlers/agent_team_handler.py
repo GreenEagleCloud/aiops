@@ -1,11 +1,16 @@
 """Handler for agent team management and orchestration."""
 
+import io
+import mimetypes
+import zipfile
 from collections.abc import AsyncGenerator
+from pathlib import PurePath
+from xml.etree import ElementTree
 
 import structlog
 
 from google.adk.runners import Runner
-from google.genai.types import Content, Part
+from google.genai.types import Blob, Content, Part
 
 from app import config
 from app.agent_repo import get_agent
@@ -15,6 +20,33 @@ from app.context.artifacts.artifact_service_handler import artifact_service_hand
 from app.context.memory.memory_bank_handler import memory_bank_handler
 
 logger = structlog.get_logger(__name__)
+
+_TEXT_MIME_PREFIXES = ("text/", "application/json", "application/xml",
+                       "application/javascript", "application/x-yaml")
+_DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# Extensions browsers often send without (or with a generic) MIME type.
+_EXTENSION_MIME = {".md": "text/markdown", ".markdown": "text/markdown",
+                   ".yaml": "application/x-yaml", ".yml": "application/x-yaml",
+                   ".docx": _DOCX_MIME}
+
+
+def _resolve_mime(name: str, mime: str | None) -> str:
+    """Return a usable MIME type, guessing from the file extension if needed."""
+    if mime and mime != "application/octet-stream":
+        return mime
+    ext = PurePath(name).suffix.lower()
+    return _EXTENSION_MIME.get(ext) or mimetypes.guess_type(name)[0] or "application/octet-stream"
+
+
+def _extract_docx_text(data: bytes) -> str:
+    """Extract the plain text of a .docx file (stdlib only, one line per paragraph)."""
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        root = ElementTree.fromstring(zf.read("word/document.xml"))
+    return "\n".join(
+        "".join(t.text or "" for t in para.iter(f"{ns}t"))
+        for para in root.iter(f"{ns}p")
+    )
 
 
 class AgentTeamHandler:
@@ -113,16 +145,20 @@ class AgentTeamHandler:
         """
         parts: list[Part] = []
 
-        _TEXT_MIME_PREFIXES = ("text/", "application/json", "application/xml",
-                              "application/javascript", "application/x-yaml")
-
         if files:
             for f in files:
-                mime: str = f.get("mime", "application/octet-stream")
                 data: bytes = f["data"]
                 name: str = f.get("name", "file")
+                mime = _resolve_mime(name, f.get("mime"))
 
-                if any(mime.startswith(p) for p in _TEXT_MIME_PREFIXES):
+                if mime == _DOCX_MIME:
+                    # Gemini cannot read Word files natively → extract the text.
+                    try:
+                        parts.append(Part(text=f"[File: {name}]\n{_extract_docx_text(data)}"))
+                    except Exception:
+                        logger.warning("Failed to extract text from DOCX", name=name, exc_info=True)
+                        parts.append(Part(text=f"[File: {name}] (could not be read)"))
+                elif any(mime.startswith(p) for p in _TEXT_MIME_PREFIXES):
                     # Decode to string so the LLM can read it directly
                     try:
                         decoded = data.decode("utf-8")
@@ -130,7 +166,10 @@ class AgentTeamHandler:
                         decoded = data.decode("latin-1")
                     parts.append(Part(text=f"[File: {name}]\n{decoded}"))
                 else:
-                    parts.append(Part(inline_data={"mime_type": mime, "data": data}))
+                    # Binary files (PDF, images, ...) are passed to the model as-is.
+                    # display_name becomes the artifact filename in
+                    # SaveFilesAsArtifactsPlugin (shown in the Artifacts panel).
+                    parts.append(Part(inline_data=Blob(mime_type=mime, data=data, display_name=name)))
 
         if text:
             parts.append(Part(text=text))
@@ -240,4 +279,4 @@ class AgentTeamHandler:
             return
 
         await self._log_session()
-    
+    
