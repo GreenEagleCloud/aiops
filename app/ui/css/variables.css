@@ -1,0 +1,162 @@
+/* ============================================================================
+   Design tokens — greenEagle.Cloud brand
+   ----------------------------------------------------------------------------
+   Base palette extracted from https://www.greeneagle.cloud/:
+     #38f75c  brand green          #0af236  brand green (alt)
+     #222f3e  brand navy           #bfbfbf  gray 1
+     #d9d9d9  gray 2               #f2f2f2  gray 3
+     #f8f9fb  gray 4               #ffffff  white
+   Derived tokens (WCAG-AA contrast verified):
+     Light links   #0d7721 (5.7:1 on #ffffff), hover #0a5c1a
+     Dark bg       #1c2733 (11.3:1 with #dedede text)
+     Green↔navy    9.5:1 in both directions (buttons, active menu items)
+   ========================================================================== */
+:root {
+  /* ---------- Brand ---------- */
+  --BRAND-GREEN: #38f75c;
+  --BRAND-GREEN-ALT: #0af236;
+  --BRAND-NAVY: #222f3e;
+  --BRAND-GRAY-1: #bfbfbf;
+  --BRAND-GRAY-2: #d9d9d9;
+  --BRAND-GRAY-3: #f2f2f2;
+  --BRAND-GRAY-4: #f8f9fb;
+  --WHITE: #ffffff;
+  --BLACK: #000000;
+
+  /* ---------- Derived ---------- */
+  --LINK-LIGHT: #0d7721;
+  --LINK-LIGHT-HOVER: #0a5c1a;
+  --BG-DARK: #1c2733;
+  --BG-DARK-TOPBAR: #17202a;
+  --BG-DARK-CARD: #243241;
+
+  /* ---------- Motion ---------- */
+  --transition-fast: 0.15s ease;
+  --transition-default: 0.25s ease;
+
+  /* ---------- Fonts (self-hosted IBM Plex Sans, see base/fonts.css) ---------- */
+  --font-heading: "IBM Plex Sans", sans-serif;
+  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    Helvetica, Arial, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+  /* ---------- Layout ---------- */
+  --sidebar-width: 300px;
+  --right-sidebar-width: 300px;
+  --content-max-width: 860px;
+  --header-height: 64px;
+
+  /* Code blocks stay dark in both themes (like YAUB) */
+  --CODE-BLOCK-BG: #282c34;
+  --CODE-BLOCK-TEXT: #abb2bf;
+}
+
+/* ==========================================================================
+   LIGHT theme (default — matches greeneagle.cloud)
+   ========================================================================== */
+:root,
+[data-theme="light"] {
+  --MAIN-BG-color: var(--WHITE);
+  --MAIN-TEXT-color: var(--BRAND-NAVY);
+  --MAIN-TITLES-color: var(--BRAND-NAVY);
+  --MAIN-LINK-color: var(--LINK-LIGHT);
+  --MAIN-LINK-HOVER-color: var(--LINK-LIGHT-HOVER);
+
+  --TOP-BAR-color: var(--BRAND-GRAY-4);
+  --TOP-BTN-BG-color: var(--BRAND-GREEN);
+  --TOP-BTN-color: var(--BRAND-NAVY);
+
+  --BTN-BG-color: var(--BRAND-GREEN);
+  --BTN-TEXT-color: var(--BRAND-NAVY);
+  --BTN-BG-HOVER-color: var(--BRAND-GREEN-ALT);
+
+  --MENU-HEADER-BG-color: var(--BRAND-NAVY);
+  --MENU-BG-color: var(--WHITE);
+  --MENU-TEXT-color: #3c4d5e;
+  /* Navigation hover = the VSCodium corporate theme's list.hoverBackground
+     (#f2f2f2 light / #2c3a4a dark) — hover is always a light grey, never green. */
+  --MENU-HOVER-BG-color: var(--BRAND-GRAY-3);
+  /* Navigation selection = green vertical bar + green label (Headlamp pattern).
+     #23a33f is the light-theme green: 3.29:1 on white (WCAG 1.4.11 for the bar),
+     label #0d7721 5.71:1. Brand green #38f75c would be 1.44:1 on white. */
+  --MENU-SELECT-BAR-color: #23a33f;
+  --MENU-SELECT-TEXT-color: var(--LINK-LIGHT);
+  /* Pressed (mouse down) = one step darker than the grey hover. */
+  --MENU-PRESSED-BG-color: #e6e6e6;
+  --MENU-ACTIVE-BG-color: var(--BRAND-GREEN);
+  --MENU-ACTIVE-TEXT-color: var(--BRAND-NAVY);
+  --MENU-BORDER-color: var(--BRAND-GRAY-3);
+
+  --WIDGET-BG-color: var(--BRAND-GRAY-4);
+  --WIDGET-BORDER-color: var(--BRAND-GRAY-2);
+
+  --FOOTER-BG-color: var(--BRAND-GRAY-4);
+  --FOOTER-TEXT-color: var(--BRAND-NAVY);
+
+  --HR-color: var(--BRAND-GRAY-2);
+  --code-inline-bg: #eef7f0;
+
+  --NOTICE-TIP-BG: #e8f7ec;
+  --NOTICE-TIP-BORDER: #23a33f;
+  --NOTICE-NOTE-BG: #eef3f8;
+  --NOTICE-NOTE-BORDER: var(--BRAND-NAVY);
+  --NOTICE-WARNING-BG: #fdf6e3;
+  --NOTICE-WARNING-BORDER: #d9a404;
+  --NOTICE-CAUTION-BG: #fdeaea;
+  --NOTICE-CAUTION-BORDER: #d64545;
+
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   DARK theme
+   ========================================================================== */
+[data-theme="dark"] {
+  --MAIN-BG-color: var(--BG-DARK);
+  --MAIN-TEXT-color: #dedede;
+  --MAIN-TITLES-color: #f5f5f5;
+  --MAIN-LINK-color: var(--BRAND-GREEN);
+  --MAIN-LINK-HOVER-color: var(--BRAND-GREEN-ALT);
+
+  --TOP-BAR-color: var(--BG-DARK-TOPBAR);
+  --TOP-BTN-BG-color: var(--BRAND-GREEN);
+  --TOP-BTN-color: var(--BRAND-NAVY);
+
+  --BTN-BG-color: var(--BRAND-GREEN);
+  --BTN-TEXT-color: var(--BRAND-NAVY);
+  --BTN-BG-HOVER-color: var(--BRAND-GREEN-ALT);
+
+  --MENU-HEADER-BG-color: var(--BG-DARK-TOPBAR);
+  --MENU-BG-color: var(--BRAND-NAVY);
+  --MENU-TEXT-color: #c4d0dc;
+  /* Same hover as the dark VSCodium corporate theme (list.hoverBackground #2c3a4a). */
+  --MENU-HOVER-BG-color: #2c3a4a;
+  /* On the navy sidebar the brand green is readable: 9.47:1 for bar and label. */
+  --MENU-SELECT-BAR-color: var(--BRAND-GREEN);
+  --MENU-SELECT-TEXT-color: var(--BRAND-GREEN);
+  /* Pressed (mouse down) = one step lighter than the grey hover. */
+  --MENU-PRESSED-BG-color: #34445a;
+  --MENU-ACTIVE-BG-color: var(--BRAND-GREEN);
+  --MENU-ACTIVE-TEXT-color: var(--BRAND-NAVY);
+  --MENU-BORDER-color: #2c3a4a;
+
+  --WIDGET-BG-color: var(--BG-DARK-CARD);
+  --WIDGET-BORDER-color: #34445a;
+
+  --FOOTER-BG-color: var(--BG-DARK-TOPBAR);
+  --FOOTER-TEXT-color: #b9c4cf;
+
+  --HR-color: #34445a;
+  --code-inline-bg: #2a3644;
+
+  --NOTICE-TIP-BG: #1e3a2a;
+  --NOTICE-TIP-BORDER: var(--BRAND-GREEN);
+  --NOTICE-NOTE-BG: #223041;
+  --NOTICE-NOTE-BORDER: #6ea3d8;
+  --NOTICE-WARNING-BG: #3a3016;
+  --NOTICE-WARNING-BORDER: #d9a404;
+  --NOTICE-CAUTION-BG: #3a1c1c;
+  --NOTICE-CAUTION-BORDER: #d64545;
+
+  color-scheme: dark;
+}

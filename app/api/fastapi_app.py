@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -13,6 +14,20 @@ from app.api.v1.ws_router import ws_router
 from app.telemetry import configure_telemetry
 
 logger = structlog.get_logger(__name__)
+
+
+class RevalidatingStaticFiles(StaticFiles):
+    """Static files the browser must revalidate on every load.
+
+    Without a Cache-Control header browsers cache JS/CSS heuristically and keep
+    running an old chat.js after a change. ``no-cache`` still allows caching, but
+    the browser asks first; unchanged files cost only a 304 (ETag).
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 @asynccontextmanager
@@ -36,10 +51,14 @@ def create_app() -> FastAPI:
     # ── OpenTelemetry → Cloud Trace (no-op locally unless OTEL_ENABLED=true) ─
     configure_telemetry(app)
 
-    # ── Mount static assets (CSS, JS, images) ─────────────────────────────
+    # ── Mount static assets (CSS, JS, fonts, images) ──────────────────────
+    # WOFF2 is not in every platform MIME table; without this StaticFiles serves
+    # the self-hosted IBM Plex Sans fonts as application/octet-stream and
+    # browsers refuse the font.
+    mimetypes.add_type("font/woff2", ".woff2")
 
     ui_dir = Path(__file__).resolve().parent.parent / "ui"
-    app.mount("/static", StaticFiles(directory=str(ui_dir)), name="static")
+    app.mount("/static", RevalidatingStaticFiles(directory=str(ui_dir)), name="static")
 
     # ── Agent listing router (GET /api/v1/agents) ────────────────────────
     

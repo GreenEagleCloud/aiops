@@ -1,25 +1,36 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Agentic AI Engineering – Chat</title>
+  <link rel="preload" href="/static/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/static/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/static/css/variables.css" />
+  <link rel="stylesheet" href="/static/css/fonts.css" />
   <link rel="stylesheet" href="/static/css/chat.css" />
+  <script src="/static/js/theme.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
 
   <header>
     <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">&#9776;</button>
-    <h1>&#129302; Agentic AI Engineering</h1>
-    <div class="status">
-      <div class="dot" id="status-dot"></div>
-      <span id="status-text">Disconnected</span>
+    <div class="brand">
+      <img src="/static/img/GEC.svg" alt="greenEagle.Cloud" />
+      <h1>Agentic AI Engineering</h1>
     </div>
     <div class="session-info">
       <span id="session-id"></span>
       <button id="new-session-btn" onclick="requestNewSession()" title="Start a new session">New Session</button>
     </div>
+    <div class="status">
+      <div class="dot" id="status-dot"></div>
+      <span id="status-text">Disconnected</span>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" title="Switch theme">
+      <span aria-hidden="true">&#9680;</span><span id="theme-toggle-label">Light</span>
+    </button>
   </header>
 
   <div class="app-body">
