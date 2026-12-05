@@ -66,6 +66,9 @@ AGENT_ENGINE_ID: str = os.getenv("AGENT_ENGINE_ID", "")
 # Region for Agent Runtime (Sessions + Memory Bank). Defaults to GOOGLE_CLOUD_LOCATION.
 MEMORY_BANK_LOCATION: str = os.getenv("MEMORY_BANK_LOCATION", GOOGLE_CLOUD_LOCATION)
 
+# Memory agent: ingest every turn into Memory Bank automatically (in the background).
+MEMORY_AUTO_SAVE: bool = os.getenv("MEMORY_AUTO_SAVE", "TRUE").upper() == "TRUE"
+
 # Session backend: "VERTEX" for VertexAiSessionService, "IN_MEMORY" for InMemorySessionService.
 # Defaults to "IN_MEMORY" locally, "VERTEX" on Cloud Run.
 SESSION_BACKEND: str = os.getenv("SESSION_BACKEND", "VERTEX" if IS_CLOUD_RUN else "IN_MEMORY")

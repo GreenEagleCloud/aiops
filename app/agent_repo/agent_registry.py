@@ -11,6 +11,7 @@ from google.adk.agents import BaseAgent
 from app.agent_repo.greeting_agent import greeting_agent
 from app.agent_repo.summarizer_agent import summarizer_pipeline
 from app.agent_repo.event_agent import event_agent
+from app.agent_repo.memory_agent import memory_agent
 
 
 AGENT_REGISTRY: dict[str, dict] = {
@@ -30,8 +31,16 @@ AGENT_REGISTRY: dict[str, dict] = {
     "event_agent": {
         "agent": event_agent,
         "label": "Events",
-        "description": "Shows the events of the next weekend in Switzerland (Eventfrog via MCP).",
+        "description": "Shows the events of the next weekend in Switzerland (Eventfrog via MCP); remembers your home town.",
         "icon": "🎟️",
+        "has_memory": True,
+    },
+    "memory_agent": {
+        "agent": memory_agent,
+        "label": "Memory",
+        "description": "Personal assistant that remembers you across sessions (Vertex AI Memory Bank).",
+        "icon": "🧠",
+        "has_memory": True,
     },
 }
 
