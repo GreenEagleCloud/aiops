@@ -6,6 +6,7 @@ from google.adk.tools import load_artifacts
 from app import config
 from app.context.a2a.summary_critic import create_summary_critic
 from app.context.artifacts.artifact_tools import save_markdown_document, save_pdf_document
+from app.context.rag.rag_tools import search_knowledge_base
 from app.context.state import save_summary_preferences, show_session_state, track_turn
 from app.agent_repo.summarizer_agent.prompt import SUMMARIZER_AGENT_INSTRUCTION
 from app.agent_repo.summarizer_agent.tools import (
@@ -36,6 +37,8 @@ summarizer_agent = LlmAgent(
         web_search_tool,   # google_search (built-in, wrapped as AgentTool)
         url_context_tool,  # url_context   (built-in, wrapped as AgentTool)
         load_web_page,     # plain Python function tool, runs in our process
+        # Course knowledge base (Agent Platform RAG Engine), see app/context/rag/rag_tools.py.
+        search_knowledge_base,
         # Swiss events via MCP server (mcp_servers/eventfrog).
         *([event_toolset] if event_toolset else []),
         # Session state (short-term memory), see app/context/state/state_tools.py.

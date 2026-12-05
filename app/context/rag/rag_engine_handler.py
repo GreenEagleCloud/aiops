@@ -1,7 +1,9 @@
 """RAG engine handler – manages an Agent Platform RAG corpus for document retrieval.
 
 Auto-provisions a RAG corpus on first use if ``RAG_CORPUS`` is not set.
-Provides helpers for importing files and listing documents.
+Provides helpers for retrieval (used by the ``search_knowledge_base`` tool in
+rag_tools.py), uploading local files (scripts/seed_rag_corpus.py), importing
+files from GCS, and listing / deleting documents.
 
 Uses the ``agentplatform`` client (``client.rag``), which replaces the
 deprecated ``vertexai.preview.rag`` module.
@@ -23,6 +25,21 @@ from app import config
 logger = structlog.get_logger(__name__)
 
 _DISPLAY_NAME = "agentic-ai-engineering-rag"
+
+# Chunking for imported and uploaded files.
+_CHUNK_SIZE = 1024
+_CHUNK_OVERLAP = 200
+
+
+def _transformation_config() -> types.RagFileTransformationConfig:
+    return types.RagFileTransformationConfig(
+        rag_file_chunking_config=types.RagFileChunkingConfig(
+            fixed_length_chunking=types.RagFileChunkingConfigFixedLengthChunking(
+                chunk_size=_CHUNK_SIZE,
+                chunk_overlap=_CHUNK_OVERLAP,
+            ),
+        ),
+    )
 
 
 @cache
@@ -131,14 +148,7 @@ class RagEngineHandler:
             name=self._corpus_name,
             import_config=types.ImportRagFilesConfig(
                 gcs_source=genai_types.GcsSource(uris=gcs_uris),
-                rag_file_transformation_config=types.RagFileTransformationConfig(
-                    rag_file_chunking_config=types.RagFileChunkingConfig(
-                        fixed_length_chunking=types.RagFileChunkingConfigFixedLengthChunking(
-                            chunk_size=1024,
-                            chunk_overlap=200,
-                        ),
-                    ),
-                ),
+                rag_file_transformation_config=_transformation_config(),
             ),
         )
         imported = response.imported_rag_files_count or 0
@@ -169,6 +179,57 @@ class RagEngineHandler:
             return await asyncio.to_thread(self._import_files_sync, gcs_uris)
         except Exception as e:
             logger.error("Failed to import files", error=str(e))
+            return {"status": "error", "message": str(e)}
+
+    def _retrieve_sync(self, query: str, top_k: int) -> list[dict]:
+        """Synchronous implementation of retrieval."""
+        response = _rag().retrieve_contexts(
+            vertex_rag_store=genai_types.VertexRagStore(rag_corpora=[self._corpus_name]),
+            query=types.RagQuery(text=query, similarity_top_k=top_k),
+        )
+        contexts = response.contexts.contexts if response.contexts else None
+        return [
+            {
+                "source": c.source_display_name or c.source_uri or "",
+                "source_uri": c.source_uri or "",
+                "score": c.score,
+                "text": c.text or "",
+            }
+            for c in contexts or []
+            if c.text
+        ]
+
+    async def retrieve(self, query: str, top_k: int = 5) -> list[dict]:
+        """Return the *top_k* most relevant chunks for *query*.
+
+        Each result has ``source`` (file display name), ``source_uri``, ``score``
+        and ``text``. Raises ``RuntimeError`` if the corpus is not available.
+        """
+        if not self.available:
+            raise RuntimeError("RAG corpus not available")
+        return await asyncio.to_thread(self._retrieve_sync, query, top_k)
+
+    def _upload_file_sync(self, path: str, display_name: str) -> dict:
+        """Synchronous implementation of file upload."""
+        rag_file = _rag().upload_file(
+            corpus_name=self._corpus_name,
+            path=path,
+            display_name=display_name,
+            upload_rag_file_config=types.UploadRagFileConfig(
+                rag_file_transformation_config=_transformation_config(),
+            ),
+        )
+        logger.info("Uploaded file to RAG corpus", display_name=display_name, rag_file=rag_file.name)
+        return {"status": "ok", "name": rag_file.name, "display_name": display_name}
+
+    async def upload_file(self, path: str, display_name: str) -> dict:
+        """Upload a local file into the corpus (no GCS bucket needed)."""
+        if not self.available:
+            return {"status": "error", "message": "RAG corpus not available"}
+        try:
+            return await asyncio.to_thread(self._upload_file_sync, path, display_name)
+        except Exception as e:
+            logger.error("Failed to upload RAG file", path=path, error=str(e))
             return {"status": "error", "message": str(e)}
 
     def _list_files_sync(self) -> list[dict]:

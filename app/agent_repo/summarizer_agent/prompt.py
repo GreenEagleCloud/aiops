@@ -30,6 +30,11 @@ If the user explicitly names a tool ("use load_web_page", "with url_context"), u
 exactly that tool so the user can compare them. For web content always list the
 source URLs at the end of the summary.
 
+Course knowledge base – `search_knowledge_base`:
+- Use it when the user asks to summarize a topic of the course "Agentic AI Ops"
+  (e.g. "summarize what the lecture says about MCP"). Summarize only the retrieved
+  passages and list the source documents and slide numbers at the end.
+
 Events – event tools for Switzerland (Eventfrog), if available:
 - `events_wochenende`: events of the next weekend (Fri–Sun). Use it for questions like
   "what's on next weekend in Zurich?".

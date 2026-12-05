@@ -12,6 +12,7 @@ from app.agent_repo.greeting_agent import greeting_agent
 from app.agent_repo.summarizer_agent import summarizer_pipeline
 from app.agent_repo.event_agent import event_agent
 from app.agent_repo.memory_agent import memory_agent
+from app.agent_repo.knowledge_agent import knowledge_agent
 
 
 AGENT_REGISTRY: dict[str, dict] = {
@@ -41,6 +42,13 @@ AGENT_REGISTRY: dict[str, dict] = {
         "description": "Personal assistant that remembers you across sessions (Vertex AI Memory Bank).",
         "icon": "🧠",
         "has_memory": True,
+    },
+    "knowledge_agent": {
+        "agent": knowledge_agent,
+        "label": "Knowledge",
+        "description": "Answers questions about the course content from the RAG knowledge base (Agent Platform RAG Engine).",
+        "icon": "📚",
+        "has_rag": True,
     },
 }
 
