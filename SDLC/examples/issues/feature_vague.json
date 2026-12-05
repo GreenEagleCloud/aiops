@@ -1,0 +1,9 @@
+{
+  "number": 2,
+  "title": "Make the calculator better",
+  "body": "The calculator should support more stuff. Please improve it.",
+  "author": "bob",
+  "labels": ["agent-ready"],
+  "comments": [],
+  "labeled_by": "maintainer"
+}

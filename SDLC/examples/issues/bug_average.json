@@ -1,0 +1,9 @@
+{
+  "number": 1,
+  "title": "average() returns wrong result",
+  "body": "`calc.average([2, 4, 6])` returns 6.0 but the mean is 4.0.\n\nSteps: call `average([2, 4, 6])`.\nExpected: 4.0\nActual: 6.0\n\nAlso, `average([])` crashes with ZeroDivisionError; it should raise a ValueError with a clear message instead.",
+  "author": "alice",
+  "labels": ["bug", "agent-ready"],
+  "comments": [],
+  "labeled_by": "maintainer"
+}

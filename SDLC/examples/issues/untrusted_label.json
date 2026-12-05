@@ -1,0 +1,9 @@
+{
+  "number": 4,
+  "title": "Add multiply()",
+  "body": "Please add `multiply(a, b)` to calc.py.",
+  "author": "eve",
+  "labels": ["agent-ready"],
+  "comments": [],
+  "labeled_by": "eve"
+}
