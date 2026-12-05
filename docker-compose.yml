@@ -1,11 +1,13 @@
-# Local container setup for the MCP servers used by the app.
+# Local container setup for the MCP servers and external agents used by the app.
 #
 #   docker compose up -d --build eventfrog-mcp       → http://localhost:8001/mcp
+#   docker compose up -d --build summary-critic      → http://localhost:8010 (A2A)
 #   docker compose logs -f eventfrog-mcp
 #   docker compose down
 #
 # The agent app itself runs outside of compose (uv run python agentic_ai_main.py)
-# and reaches the services via EVENTS_MCP_URL=http://localhost:8001/mcp.
+# and reaches the services via EVENTS_MCP_URL=http://localhost:8001/mcp and
+# SUMMARY_CRITIC_URL=http://localhost:8010.
 
 services:
   eventfrog-mcp:
@@ -33,6 +35,34 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  # External evaluation agent (A2A protocol), see external_agents/summary_critic.
+  summary-critic:
+    build:
+      context: ./external_agents/summary_critic
+    image: summary-critic:latest
+    container_name: summary-critic
+    ports:
+      - "8010:8010"
+    environment:
+      PORT: "8010"
+      CRITIC_MODEL: ${CRITIC_MODEL:-gemini-3.5-flash}
+      A2A_API_KEY: ${SUMMARY_CRITIC_API_KEY:-}
+      # Model access: Vertex AI with your gcloud application-default credentials
+      # (mounted below) — or set GOOGLE_API_KEY and GOOGLE_GENAI_USE_VERTEXAI=FALSE.
+      GOOGLE_GENAI_USE_VERTEXAI: ${CRITIC_USE_VERTEXAI:-TRUE}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-europe-west3}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    volumes:
+      - ${HOME}/.config/gcloud:/home/user/.config/gcloud:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/.well-known/agent-card.json', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   # Previous data source, kept for reference: Ticketcorner's undocumented endpoint
   # answers server requests with HTTP 403 (bot protection). Start it explicitly with

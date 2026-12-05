@@ -430,8 +430,10 @@ function handleServerMessage(data) {
   // partial or final – stream into the agent bubble
   typingEl.classList.remove("visible");
 
-  if (!currentAgentBubble) {
+  // A new author (e.g. the critic after the summarizer) gets its own bubble.
+  if (!currentAgentBubble || currentAgentBubble.dataset.author !== (data.author || "")) {
     currentAgentBubble = appendMessage("agent", friendlyAgentName(data.author), data.content, data.author);
+    currentAgentBubble.dataset.author = data.author || "";
   } else {
     var contentNode = currentAgentBubble.querySelector(".content");
     contentNode.innerHTML = renderMarkdown(data.content);

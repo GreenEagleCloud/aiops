@@ -1,9 +1,10 @@
 """Summarizer agent – summarizes pasted texts, uploaded documents and web content."""
 
-from google.adk.agents import LlmAgent
+from google.adk.agents import LlmAgent, SequentialAgent
 from google.adk.tools import load_artifacts
 
 from app import config
+from app.context.a2a.summary_critic import create_summary_critic
 from app.agent_repo.summarizer_agent.prompt import SUMMARIZER_AGENT_INSTRUCTION
 from app.agent_repo.summarizer_agent.tools import (
     load_web_page,
@@ -35,3 +36,17 @@ summarizer_agent = LlmAgent(
     ],
 )
 
+
+# Evaluation after the summarizer: the external critic (A2A) reviews every answer.
+# SequentialAgent runs summarizer_agent first, then the remote critic, in the same
+# session — the critic sees the request, the tool results and the summary.
+summary_critic = create_summary_critic()
+summarizer_pipeline = (
+    SequentialAgent(
+        name="summarizer_with_critic",
+        description="Summarizer followed by an external A2A critic that evaluates the summary.",
+        sub_agents=[summarizer_agent, summary_critic],
+    )
+    if summary_critic
+    else summarizer_agent
+)

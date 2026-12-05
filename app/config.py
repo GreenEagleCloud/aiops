@@ -78,6 +78,12 @@ RAG_CORPUS: str = os.getenv("RAG_CORPUS", "")
 # docker-compose.yml). Set to an empty string to disable the event tools.
 EVENTS_MCP_URL: str = os.getenv("EVENTS_MCP_URL", "http://localhost:8001/mcp")
 
+# External summary critic (A2A agent, see external_agents/summary_critic).
+# Runs after the summarizer as evaluation. Empty string = disabled.
+SUMMARY_CRITIC_URL: str = os.getenv("SUMMARY_CRITIC_URL", "http://localhost:8010")
+# Shared secret, if the critic is protected with A2A_API_KEY (e.g. on Hugging Face).
+SUMMARY_CRITIC_API_KEY: str = os.getenv("SUMMARY_CRITIC_API_KEY", "")
+
 
 # ---------------------------------------------------------------------------
 # Gemini Enterprise Agent Platform initialization (formerly Vertex AI)

@@ -9,7 +9,7 @@ To add a new agent:
 from google.adk.agents import BaseAgent
 
 from app.agent_repo.greeting_agent import greeting_agent
-from app.agent_repo.summarizer_agent import summarizer_agent
+from app.agent_repo.summarizer_agent import summarizer_pipeline
 from app.agent_repo.event_agent import event_agent
 
 
@@ -21,9 +21,9 @@ AGENT_REGISTRY: dict[str, dict] = {
         "icon": "👋",
     },
     "summarizer_agent": {
-        "agent": summarizer_agent,
+        "agent": summarizer_pipeline,  # summarizer + external A2A critic
         "label": "Summarizer",
-        "description": "Summarizes texts, uploaded documents and web content (Google Search, URLs).",
+        "description": "Summarizes texts, documents and web content; an external A2A critic evaluates each summary.",
         "icon": "📝",
         "has_artifacts": True,
     },

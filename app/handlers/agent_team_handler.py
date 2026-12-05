@@ -61,7 +61,7 @@ class AgentTeamHandler:
         """Set up a runner for *agent_id*, reusing any existing session."""
         try:
             agent = get_agent(agent_id)
-            agent_app = create_agent_app(agent)
+            agent_app = create_agent_app(agent, app_name=f"{agent_id}_app")
 
             session = await self._session_handler.get_or_create_session(
                 app_name=agent_app.name,
@@ -110,7 +110,7 @@ class AgentTeamHandler:
         if not self.agent_id:
             raise ValueError("No agent is currently active.")
         agent = get_agent(self.agent_id)
-        agent_app = create_agent_app(agent)
+        agent_app = create_agent_app(agent, app_name=f"{self.agent_id}_app")
         session = await self._session_handler.reset_session(
             app_name=agent_app.name,
             agent_id=self.agent_id,
@@ -216,10 +216,12 @@ class AgentTeamHandler:
                 session_id=self.session_id,
                 new_message=user_message,
             ):
+                # Pipelines (e.g. summarizer + critic) produce one final response
+                # per agent: keep all of them, in order.
                 if event.is_final_response() and event.content and event.content.parts:
-                    final_response_text = "".join(
-                        part.text for part in event.content.parts if part.text
-                    )
+                    text = "".join(part.text for part in event.content.parts if part.text)
+                    if text:
+                        final_response_text += ("\n\n---\n\n" if final_response_text else "") + text
 
             logger.info(
                 "Received response from agent team",
@@ -279,4 +281,4 @@ class AgentTeamHandler:
             return
 
         await self._log_session()
-    
+    
