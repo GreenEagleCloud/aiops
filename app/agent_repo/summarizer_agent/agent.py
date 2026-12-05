@@ -5,6 +5,7 @@ from google.adk.tools import load_artifacts
 
 from app import config
 from app.context.a2a.summary_critic import create_summary_critic
+from app.context.artifacts.artifact_tools import save_markdown_document, save_pdf_document
 from app.context.state import save_summary_preferences, show_session_state, track_turn
 from app.agent_repo.summarizer_agent.prompt import SUMMARIZER_AGENT_INSTRUCTION
 from app.agent_repo.summarizer_agent.tools import (
@@ -28,6 +29,9 @@ summarizer_agent = LlmAgent(
         # SaveFilesAsArtifactsPlugin. load_artifacts lets the agent re-open files
         # uploaded in earlier turns (e.g. "summarize the first document again").
         load_artifacts,
+        # Save results as downloadable files (artifact service, see artifact_tools.py).
+        save_markdown_document,
+        save_pdf_document,
         # Web tools – see tools.py for how they differ.
         web_search_tool,   # google_search (built-in, wrapped as AgentTool)
         url_context_tool,  # url_context   (built-in, wrapped as AgentTool)
