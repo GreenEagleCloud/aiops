@@ -64,8 +64,10 @@ spec:
       # CPU-bound vs IO-bound the agent is.
       containerConcurrency: 80
 
-      # Per-request timeout (seconds). LLM calls can be slow; allow 5 min.
-      timeoutSeconds: 300
+      # Per-request timeout (seconds). It also limits how long a WebSocket stays
+      # open: a concept team run (research + several challenge rounds) can take
+      # several minutes, so allow 15 min.
+      timeoutSeconds: 900
 
       # The runtime service account. Defaults to the Compute Engine SA if
       # omitted — uncomment and replace once you create a dedicated one.

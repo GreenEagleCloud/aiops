@@ -87,6 +87,13 @@ SUMMARY_CRITIC_URL: str = os.getenv("SUMMARY_CRITIC_URL", "http://localhost:8010
 # Shared secret, if the critic is protected with A2A_API_KEY (e.g. on Hugging Face).
 SUMMARY_CRITIC_API_KEY: str = os.getenv("SUMMARY_CRITIC_API_KEY", "")
 
+# Concept team (app/agent_repo/concept_team): researcher → concept architect ⇄ challenger.
+# Maximum number of challenge rounds (1 = challenge once, no revision).
+CONCEPT_MAX_ROUNDS: int = max(1, int(os.getenv("CONCEPT_MAX_ROUNDS", "3")))
+# Model of the challenger; a different model than the architect gives a more
+# independent judgement. Defaults to DEFAULT_LLM_MODEL.
+CONCEPT_CHALLENGER_MODEL: str = os.getenv("CONCEPT_CHALLENGER_MODEL", "") or DEFAULT_LLM_MODEL
+
 
 # ---------------------------------------------------------------------------
 # Gemini Enterprise Agent Platform initialization (formerly Vertex AI)

@@ -13,6 +13,8 @@ from app.agent_repo.summarizer_agent import summarizer_pipeline
 from app.agent_repo.event_agent import event_agent
 from app.agent_repo.memory_agent import memory_agent
 from app.agent_repo.knowledge_agent import knowledge_agent
+from app.agent_repo.concept_team import concept_team
+from app.agent_repo.concept_team.render import INTRO as CONCEPT_TEAM_INTRO
 
 
 AGENT_REGISTRY: dict[str, dict] = {
@@ -50,6 +52,16 @@ AGENT_REGISTRY: dict[str, dict] = {
         "icon": "📚",
         "has_rag": True,
     },
+    "concept_team": {
+        "agent": concept_team,  # dynamic workflow: researcher → concept architect ⇄ challenger
+        "label": "Concept Team",
+        "description": "Researches a topic, works it out into a solution concept and lets a challenger review it until it holds up.",
+        "icon": "🧭",
+        "has_artifacts": True,
+        # Static greeting: a workflow run takes minutes, so the UI shows this
+        # text on an agent switch instead of asking the agent to introduce itself.
+        "intro": CONCEPT_TEAM_INTRO,
+    },
 }
 
 _UI_FLAGS = ("has_artifacts", "has_memory", "has_rag")
@@ -66,7 +78,8 @@ def list_agents() -> list[dict]:
 
     The UI also understands the optional flags ``has_artifacts``,
     ``has_memory`` and ``has_rag``; when set to True it shows the
-    corresponding panel for that agent.
+    corresponding panel for that agent. An optional ``intro`` text is shown
+    on an agent switch instead of asking the agent to introduce itself.
     """
     return [
         {
@@ -75,6 +88,7 @@ def list_agents() -> list[dict]:
             "description": meta["description"],
             "icon": meta["icon"],
             **{flag: True for flag in _UI_FLAGS if meta.get(flag)},
+            **({"intro": meta["intro"]} if meta.get("intro") else {}),
         }
         for agent_id, meta in AGENT_REGISTRY.items()
     ]

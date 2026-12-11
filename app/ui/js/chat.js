@@ -453,6 +453,16 @@ function handleServerMessage(data) {
       var name = agentMeta ? agentMeta.label : data.agent_id;
       appendMessage("system", "System", "\uD83E\uDD16 Switched to " + name + " Agent");
 
+      // Agents with a static intro (e.g. long-running workflows): show it
+      // locally instead of starting a run with an introduction request.
+      if (agentMeta && agentMeta.intro) {
+        appendMessage("agent", friendlyAgentName(data.agent_id), agentMeta.intro, data.agent_id);
+        sendBtn.disabled = false;
+        userInput.disabled = false;
+        userInput.focus();
+        return;
+      }
+
       typingEl.classList.add("visible");
       sendBtn.disabled = true;
       userInput.disabled = true;
@@ -497,14 +507,18 @@ function handleServerMessage(data) {
   // partial or final – stream into the agent bubble
   typingEl.classList.remove("visible");
 
-  // A new author (e.g. the critic after the summarizer) gets its own bubble.
-  if (!currentAgentBubble || currentAgentBubble.dataset.author !== (data.author || "")) {
+  // A new author (e.g. the critic after the summarizer) gets its own bubble,
+  // and so does every message after a final one: a workflow (e.g. the concept
+  // team) sends several complete messages in a row under the same author.
+  if (!currentAgentBubble || currentAgentBubble.dataset.final === "1" ||
+      currentAgentBubble.dataset.author !== (data.author || "")) {
     currentAgentBubble = appendMessage("agent", friendlyAgentName(data.author), data.content, data.author);
     currentAgentBubble.dataset.author = data.author || "";
   } else {
     var contentNode = currentAgentBubble.querySelector(".content");
     contentNode.innerHTML = renderMarkdown(data.content);
   }
+  if (data.type === "final") currentAgentBubble.dataset.final = "1";
 
   chatContainer.scrollTop = chatContainer.scrollHeight;
 }

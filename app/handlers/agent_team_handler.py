@@ -215,6 +215,18 @@ class AgentTeamHandler:
         except Exception:
             logger.warning("Failed to log session state", exc_info=True)
 
+    def _is_internal_handoff(self, event) -> bool:
+        """True for the structured output of a sub-agent inside a workflow.
+
+        In a workflow (e.g. the concept team) such JSON is a hand-off to the
+        orchestrating code, not a chat message: the workflow renders it itself.
+        Structured output of the root agent is still shown.
+        """
+        if not isinstance(event.output, (dict, list)):
+            return False
+        root = get_agent(self.agent_id).name if self.agent_id else None
+        return event.author != root
+
     async def get_agent_response(self, user_query: str, *, files: list[dict] | None = None) -> str:
         """Send a user query and return the final agent response text."""
         if not self.runner or not self.session_id:
@@ -229,6 +241,8 @@ class AgentTeamHandler:
                 session_id=self.session_id,
                 new_message=user_message,
             ):
+                if self._is_internal_handoff(event):
+                    continue
                 # Pipelines (e.g. summarizer + critic) produce one final response
                 # per agent: keep all of them, in order.
                 if event.is_final_response() and event.content and event.content.parts:
@@ -276,6 +290,8 @@ class AgentTeamHandler:
                 session_id=self.session_id,
                 new_message=user_message,
             ):
+                if self._is_internal_handoff(event):
+                    continue
                 # Extract text from event content parts
                 if event.content and event.content.parts:
                     text = "".join(
