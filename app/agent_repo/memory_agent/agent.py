@@ -9,6 +9,7 @@ from google.adk.agents import LlmAgent
 from google.adk.tools import load_memory
 
 from app import config
+from app.agent_repo.models import gemini
 from app.agent_repo.memory_agent.prompt import MEMORY_AGENT_INSTRUCTION
 from app.context.memory.memory_tools import (MemoryPreloadTool, auto_save_to_memory, memorize_session,
                                             remember_fact)
@@ -16,7 +17,7 @@ from app.context.memory.memory_tools import (MemoryPreloadTool, auto_save_to_mem
 
 memory_agent = LlmAgent(
     name="memory_agent",
-    model=config.DEFAULT_LLM_MODEL,
+    model=gemini(),
     description="Personal assistant that remembers you across sessions (Vertex AI Memory Bank).",
     instruction=MEMORY_AGENT_INSTRUCTION,
     tools=[

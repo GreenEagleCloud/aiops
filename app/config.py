@@ -43,9 +43,15 @@ GOOGLE_CLOUD_STORAGE_BUCKET: str = os.getenv("GOOGLE_CLOUD_STORAGE_BUCKET", "age
 # Default agent to use when a connection starts
 DEFAULT_AGENT_ID: str = os.getenv("DEFAULT_AGENT_ID", "greeting_agent")
 
-# Default LLM model for agents (must be served in GOOGLE_CLOUD_LOCATION;
-# gemini-3.5-flash is the newest Flash available in europe-west3).
+# Default LLM model for agents (must be served in LLM_LOCATION, and in
+# MEMORY_BANK_LOCATION, where Memory Bank generates memories with it;
+# gemini-3.5-flash is the newest Flash available in both).
 DEFAULT_LLM_MODEL: str = os.getenv("DEFAULT_LLM_MODEL", "gemini-3.5-flash")
+# Location of the Gemini calls (app/agent_repo/models.py). The "eu" multi-region
+# endpoint keeps processing in the EU and has more capacity than a single region:
+# europe-west3 alone often answers 429 RESOURCE_EXHAUSTED under load.
+# Set it to GOOGLE_CLOUD_LOCATION's value to pin the calls to one region.
+LLM_LOCATION: str = os.getenv("LLM_LOCATION", "eu")
 
 # Embedding model for Memory Bank similarity search. gemini-embedding-2 is not served
 # in single EU regions, only via the "eu" multi-region endpoint (processing stays in the EU).

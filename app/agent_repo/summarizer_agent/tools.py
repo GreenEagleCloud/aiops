@@ -23,7 +23,7 @@ from google.adk.tools.agent_tool import AgentTool
 from google.adk.tools.load_web_page import load_web_page
 from google.genai import types
 
-from app import config
+from app.agent_repo.models import gemini
 from app.context.mcp import create_event_toolset
 
 # The web sub-agents only fetch and condense content; the main agent does the
@@ -37,7 +37,7 @@ _FAST = types.GenerateContentConfig(
 # ── 1. google_search (built-in) wrapped as an agent tool ─────────────────────
 web_search_agent = LlmAgent(
     name="web_search_agent",
-    model=config.DEFAULT_LLM_MODEL,
+    model=gemini(),
     description=(
         "Searches the web with Google Search. Use it for current information, "
         "facts to verify, or background on a topic. Input: a search request."
@@ -53,7 +53,7 @@ web_search_agent = LlmAgent(
 # ── 2. url_context (built-in) wrapped as an agent tool ───────────────────────
 url_context_agent = LlmAgent(
     name="url_context_agent",
-    model=config.DEFAULT_LLM_MODEL,
+    model=gemini(),
     description=(
         "Reads one or more URLs with Gemini's built-in URL context (fetched by "
         "Google, supports HTML, PDF and images). Input: the URL(s) plus what to "

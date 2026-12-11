@@ -3,7 +3,7 @@
 from google.adk.agents import LlmAgent, SequentialAgent
 from google.adk.tools import load_artifacts
 
-from app import config
+from app.agent_repo.models import gemini
 from app.context.a2a.summary_critic import create_summary_critic
 from app.context.artifacts.artifact_tools import save_markdown_document, save_pdf_document
 from app.context.rag.rag_tools import search_knowledge_base
@@ -19,7 +19,7 @@ from app.agent_repo.summarizer_agent.tools import (
 
 summarizer_agent = LlmAgent(
     name="summarizer_agent",
-    model=config.DEFAULT_LLM_MODEL,
+    model=gemini(),
     description=(
         "Agent that summarizes texts, uploaded documents (PDF, TXT, MD, DOCX, ...) "
         "and web content (Google Search, web pages)."
