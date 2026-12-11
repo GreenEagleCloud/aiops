@@ -257,3 +257,126 @@ Useful chat features:
 - **Troubleshooting:** run **Claude Code: Show Logs** from the Command Palette.
 
 > **Note:** The extension doesn't add the `claude` command to your terminal. To use Claude Code in the integrated terminal as well, install the [standalone CLI](https://code.claude.com/docs/en/setup).
+
+## 8. Clean up: remove all cost-relevant resources
+
+When you no longer need the cloud resources, for example after the course or after testing a deployment, remove everything that is billed. The APIs, IAM roles and the budget alert can stay: they cost nothing.
+
+### 8.1 What costs money
+
+| Resource | Created by | Contains |
+|---|---|---|
+| Cloud Run service `agentic-ai-engineering` | `deploy/cloudbuild.yaml` | the deployed app |
+| Artifact Registry repository `agentic-ai-engineering` | `scripts/setup_iam.sh` | container images of every build |
+| Secret `eventfrog-api-key` | `scripts/setup_iam.sh` | Eventfrog API key (it stays in your `.env`) |
+| Bucket `<PROJECT_ID>_cloudbuild` | `gcloud builds submit` | uploaded build sources |
+| Bucket `<BUCKET_NAME>` | [2.4](#24-create-a-cloud-storage-bucket) | agent artifacts (concepts, PDFs, summaries) |
+| Agent Runtime `agentic-ai-engineering-memory` | the app, on first start | sessions and Memory Bank memories |
+| RAG corpus `agentic-ai-engineering-rag` and the RAG Engine database (RagManagedDb) | the app or `scripts/seed_rag_corpus.py` | knowledge base documents |
+
+> **Note:** The RagManagedDb is a Spanner instance provisioned for the whole project. It is billed even when no corpus exists, as long as the RAG Engine tier is `basic` or `scaled`. Deleting the corpus alone does not stop that cost; step 7 below also sets the tier to `unprovisioned`.
+
+### 8.2 Remove everything
+
+The last two steps delete your data (artifacts, sessions, memories) for good.
+
+**1. Stop the app first**, locally and on Cloud Run. A running app re-creates the Agent Runtime and the RAG corpus on its next request.
+
+**2. Set the variables** used by the commands below:
+
+```bash
+PROJECT_ID=$(gcloud config get-value project)
+REGION=europe-west3
+BUCKET=<BUCKET_NAME>          # GOOGLE_CLOUD_STORAGE_BUCKET from .env
+```
+
+**3. Delete the Cloud Run service:**
+
+```bash
+gcloud run services delete agentic-ai-engineering --region=$REGION --quiet
+```
+
+**4. Delete the container images and the secret:**
+
+```bash
+gcloud artifacts repositories delete agentic-ai-engineering --location=$REGION --quiet
+gcloud secrets delete eventfrog-api-key --quiet
+```
+
+**5. Delete the uploaded build sources:**
+
+```bash
+gcloud storage rm -r gs://${PROJECT_ID}_cloudbuild
+```
+
+**6. Delete the RAG corpus and the RAG Engine database.** The script asks before it deletes anything:
+
+```bash
+uv run python scripts/seed_rag_corpus.py --delete-corpus
+```
+
+**7. Delete the Agent Runtime with its sessions and memories.** List the runtimes and note the numeric ID at the end of `name` of the one with `displayName` `agentic-ai-engineering-memory`:
+
+```bash
+TOKEN=$(gcloud auth print-access-token)
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "https://$REGION-aiplatform.googleapis.com/v1/projects/$PROJECT_ID/locations/$REGION/reasoningEngines" \
+  | grep -E '"(name|displayName)"'
+```
+
+Then delete it. `force=true` also deletes its sessions and memories:
+
+```bash
+ENGINE_ID=<ID>
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
+  "https://$REGION-aiplatform.googleapis.com/v1/projects/$PROJECT_ID/locations/$REGION/reasoningEngines/$ENGINE_ID?force=true"
+```
+
+**8. Delete the artifact bucket:**
+
+```bash
+gcloud storage rm -r gs://$BUCKET
+```
+
+### 8.3 Check that nothing is left
+
+Each command should print nothing, except the last one, which should print `RAG corpora: 0` and the tier `unprovisioned`:
+
+```bash
+gcloud run services list --region=$REGION
+gcloud artifacts repositories list
+gcloud secrets list
+gcloud storage buckets list --format="value(name)"
+curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  "https://$REGION-aiplatform.googleapis.com/v1/projects/$PROJECT_ID/locations/$REGION/reasoningEngines" \
+  | grep '"name"'
+uv run python -c "
+import agentplatform; from agentplatform import types
+rag = agentplatform.Client(project='$PROJECT_ID', location='$REGION').rag
+print('RAG corpora:', len(rag.list_corpora(config=types.ListRagCorporaConfig()).rag_corpora or []))
+print('Tier:', list(rag.get_config().rag_managed_db_config.model_dump(exclude_none=True)))
+"
+```
+
+### 8.4 Set everything up again
+
+| To use again | Do this |
+|---|---|
+| Artifacts | Create a bucket ([2.4](#24-create-a-cloud-storage-bucket)) and set `GOOGLE_CLOUD_STORAGE_BUCKET` in `.env`. Without it, saving artifacts fails. |
+| Sessions and memories | Nothing to do: the app creates a new, empty Agent Runtime on its next start. |
+| Knowledge base (RAG) | Set the RAG Engine tier back to `basic` (command below), then upload the documents with `uv run python scripts/seed_rag_corpus.py`. Until then, the knowledge agent reports that the knowledge base is not available. |
+| Cloud Run | Run `scripts/setup_iam.sh` (re-creates the repository and the secret), then deploy, see [deploy/README.md](deploy/README.md). |
+
+Set the RAG Engine tier back to `basic` (the database is billed again from now on):
+
+```bash
+uv run python -c "
+import agentplatform; from agentplatform import types
+from app import config
+rag = agentplatform.Client(project=config.GOOGLE_CLOUD_PROJECT, location=config.GOOGLE_CLOUD_LOCATION).rag
+rag.update_config(updated_config=types.RagEngineConfig(
+    name=f'projects/{config.GOOGLE_CLOUD_PROJECT}/locations/{config.GOOGLE_CLOUD_LOCATION}/ragEngineConfig',
+    rag_managed_db_config=types.RagManagedDbConfig(basic=types.RagManagedDbConfigBasic())))
+print(rag.get_config().rag_managed_db_config)
+"
+```
