@@ -8,6 +8,9 @@
 # The agent app itself runs outside of compose (uv run python agentic_ai_main.py)
 # and reaches the services via EVENTS_MCP_URL=http://localhost:8001/mcp and
 # SUMMARY_CRITIC_URL=http://localhost:8010.
+#
+# Without Docker: `uv run python agentic_ai_main.py` starts both services itself as
+# local processes (app/local_services.py). Services already running here are reused.
 
 services:
   eventfrog-mcp:

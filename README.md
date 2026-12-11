@@ -214,10 +214,21 @@ Required variables:
 ## 6. Run the Application locally
 
 ```bash
-uvicorn agentic_ai_main:app --reload --port 8000
+uv run python agentic_ai_main.py
 ```
 
 The application will be available at **http://localhost:8000**. The chat interface is served at the root path `/`.
+
+This command also starts the app's local dependencies as child processes, no Docker needed (`app/local_services.py`):
+
+| Service | Port | Needed by | Log |
+|---|---|---|---|
+| Eventfrog MCP server | 8001 | Events agent (its tools); requires `EVENTFROG_API_KEY` in `.env` | `logs/eventfrog-mcp.log` |
+| Summary critic (A2A) | 8010 | Summarizer pipeline (external critic) | `logs/summary-critic.log` |
+
+A service is skipped if its URL in `.env` (`EVENTS_MCP_URL`, `SUMMARY_CRITIC_URL`) points to another host, or if its port is already in use (for example when you run it with `docker compose up -d`). They stop together with the app. Set `START_LOCAL_SERVICES=false` to start only the app.
+
+The server reloads when files in `app/` change. A reload ends runs that are still in progress, such as a concept team run, so avoid editing code while a long run is going.
 
 When you open the chat, the **greeting agent** welcomes you. It is the default agent: a teaching assistant for this lecture. Ask it for help with setting up and running the project, or for resources to prepare for the upcoming sessions.
 
