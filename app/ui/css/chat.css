@@ -910,24 +910,110 @@ header .sidebar-toggle {
 
 .message.agent .content a:hover { color: var(--primary-hover); }
 
-/* ── Typing indicator ─────────────────────────────────────── */
-.typing-indicator {
-  align-self: flex-start;
-  color: var(--muted);
+/* ── Activity panel (work in progress) ────────────────────── */
+/* Docked above the input, outside the scrolling chat: visible for the whole
+   run. Working = green accent (--select-bar, contrast-checked in both themes),
+   done = check mark, waiting = hollow circle, error = caution red. */
+.activity-panel {
+  background: var(--widget-bg);
+  border-top: 1px solid var(--border);
+  padding: 10px 24px 12px;
   font-size: 0.85rem;
-  padding: 8px 16px;
-  display: none;
+  color: var(--text);
 }
 
-.typing-indicator.visible { display: block; }
+.activity-panel[hidden] { display: none; }
 
-.typing-indicator span { animation: blink 1.4s infinite both; }
-.typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
-.typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+.activity-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 
-@keyframes blink {
-  0%, 80%, 100% { opacity: 0.3; }
-  40% { opacity: 1; }
+.activity-title { font-weight: 500; }
+
+.activity-elapsed {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-spinner,
+.activity-row.working .activity-icon {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--widget-border);
+  border-top-color: var(--select-bar);
+  border-radius: 50%;
+  animation: activity-spin 0.9s linear infinite;
+}
+
+.activity-panel.done .activity-spinner,
+.activity-panel.error .activity-spinner { display: none; }
+
+.activity-panel.done .activity-title { color: var(--select-text); }
+.activity-panel.error .activity-title { color: var(--error-text); }
+
+.activity-list {
+  list-style: none;
+  margin-top: 6px;
+}
+
+.activity-list:empty { display: none; }
+
+.activity-row {
+  display: grid;
+  /* Fixed name column: the rows are separate grids but must line up. */
+  grid-template-columns: 14px 9.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 3px 0;
+}
+
+.activity-icon {
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+
+.activity-row.waiting .activity-icon { border: 2px solid var(--widget-border); }
+
+.activity-row.done .activity-icon,
+.activity-row.error .activity-icon {
+  border: none;
+  font-size: 0.8rem;
+  line-height: 12px;
+  text-align: center;
+}
+
+.activity-row.done .activity-icon::before { content: "\2713"; color: var(--select-bar); }
+.activity-row.error .activity-icon::before { content: "\2715"; color: var(--error-text); }
+
+.activity-name { font-weight: 500; }
+.activity-row.waiting .activity-name,
+.activity-row.waiting .activity-detail { color: var(--muted); }
+
+.activity-detail {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.activity-row.working .activity-detail { color: var(--text); }
+
+.activity-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes activity-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-spinner,
+  .activity-row.working .activity-icon { animation: none; border-color: var(--select-bar); }
 }
 
 /* ── Input area ───────────────────────────────────────────── */

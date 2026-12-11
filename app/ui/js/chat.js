@@ -9,7 +9,10 @@
 const chatContainer = document.getElementById("chat-container");
 const userInput     = document.getElementById("user-input");
 const sendBtn       = document.getElementById("send-btn");
-const typingEl      = document.getElementById("typing");
+const activityPanel   = document.getElementById("activity-panel");
+const activityTitle   = document.getElementById("activity-title");
+const activityElapsed = document.getElementById("activity-elapsed");
+const activityList    = document.getElementById("activity-list");
 const statusDot     = document.getElementById("status-dot");
 const statusText    = document.getElementById("status-text");
 const agentListEl   = document.getElementById("agent-list");
@@ -403,6 +406,7 @@ function connect() {
   ws.onclose = function () {
     statusDot.classList.remove("connected");
     sendBtn.disabled = true;
+    activityStop("error", "Verbindung unterbrochen");
 
     if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
       statusText.textContent = "Disconnected \u2013 please reload the page";
@@ -439,7 +443,7 @@ function handleServerMessage(data) {
     // On first connect, silently prompt the greeting agent for a hello
     if (isFirstConnect) {
       isFirstConnect = false;
-      typingEl.classList.add("visible");
+      activityStart(data.agent_id);
       sendBtn.disabled = true;
       userInput.disabled = true;
       ws.send(JSON.stringify({ action: "message", message: "Hello!" }));
@@ -463,7 +467,7 @@ function handleServerMessage(data) {
         return;
       }
 
-      typingEl.classList.add("visible");
+      activityStart(data.agent_id);
       sendBtn.disabled = true;
       userInput.disabled = true;
       ws.send(JSON.stringify({ action: "message", message: "Hello! Please introduce yourself briefly." }));
@@ -474,8 +478,13 @@ function handleServerMessage(data) {
     return;
   }
 
+  if (data.type === "activity") {
+    activityUpdate(data);
+    return;
+  }
+
   if (data.type === "done") {
-    typingEl.classList.remove("visible");
+    activityStop("done");
     currentAgentBubble = null;
     sendBtn.disabled = false;
     userInput.disabled = false;
@@ -497,16 +506,15 @@ function handleServerMessage(data) {
 
   if (data.type === "error") {
     appendMessage("error", "System", data.content);
-    typingEl.classList.remove("visible");
+    activityStop("error", "Fehler");
     currentAgentBubble = null;
     sendBtn.disabled = false;
     userInput.disabled = false;
     return;
   }
 
-  // partial or final – stream into the agent bubble
-  typingEl.classList.remove("visible");
-
+  // partial or final – stream into the agent bubble. The activity panel stays
+  // visible until "done": a workflow keeps working after its first message.
   // A new author (e.g. the critic after the summarizer) gets its own bubble,
   // and so does every message after a final one: a workflow (e.g. the concept
   // team) sends several complete messages in a row under the same author.
@@ -551,8 +559,109 @@ function sendMessage() {
   clearPendingFiles();
   sendBtn.disabled = true;
   userInput.disabled = true;
-  typingEl.classList.add("visible");
+  activityStart(selectedAgentId);
   chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+// ── Activity panel (work in progress) ───────────────────────
+// Shown from sending a message until the run is done. Lists the agents of
+// the run with their state (waiting / working / done) and current step;
+// fed by "activity" messages (app/handlers/activity.py).
+
+var ACTIVITY_STATE_TEXT = { waiting: "wartet", working: "arbeitet", done: "fertig", error: "abgebrochen" };
+var activityRun = null;   // { agentId, startedAt, timer, hideTimer, rows: {agent: row} }
+
+function formatDuration(ms) {
+  var s = Math.max(0, Math.floor(ms / 1000));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function activityStart(agentId) {
+  activityClear();
+  var meta = agents.find(function (a) { return a.id === agentId; });
+  activityRun = { agentId: agentId, startedAt: Date.now(), timer: null, hideTimer: null, rows: {} };
+  activityTitle.textContent = (meta ? meta.label : "Agent") + " arbeitet";
+  activityPanel.className = "activity-panel running";
+  activityPanel.hidden = false;
+  activityRun.timer = setInterval(activityTick, 1000);
+  activityTick();
+}
+
+function activityUpdate(data) {
+  if (!activityRun || !data.agent) return;
+  var row = activityRun.rows[data.agent];
+  if (!row) {
+    var li = document.createElement("li");
+    li.innerHTML = '<span class="activity-icon" aria-hidden="true"></span>' +
+      '<span class="activity-name"></span><span class="activity-detail"></span>' +
+      '<span class="activity-time"></span>';
+    activityList.appendChild(li);
+    row = { el: li, state: null, workMs: 0, since: 0 };
+    activityRun.rows[data.agent] = row;
+  }
+  // Explicit labels (from a workflow) win over the generic agent name.
+  if (data.label || !row.el.querySelector(".activity-name").textContent) {
+    row.el.querySelector(".activity-name").textContent = data.label || friendlyAgentName(data.agent);
+  }
+  activitySetState(row, data.state);
+  row.el.querySelector(".activity-detail").textContent = data.detail || "";
+  activityTick();
+}
+
+function activitySetState(row, state) {
+  if (row.state === state) return;
+  var now = Date.now();
+  if (row.state === "working") row.workMs += now - row.since;
+  if (state === "working") row.since = now;
+  row.state = state;
+  row.el.className = "activity-row " + state;
+  row.el.title = ACTIVITY_STATE_TEXT[state] || state;
+}
+
+function activityTick() {
+  if (!activityRun) return;
+  var now = Date.now();
+  activityElapsed.textContent = formatDuration(now - activityRun.startedAt);
+  Object.keys(activityRun.rows).forEach(function (agent) {
+    var row = activityRun.rows[agent];
+    var ms = row.workMs + (row.state === "working" ? now - row.since : 0);
+    row.el.querySelector(".activity-time").textContent = ms > 0 ? formatDuration(ms) : "";
+  });
+}
+
+// End of a run. "done": working rows are finished, the panel hides itself
+// after a short look at the summary. "error": the panel stays until the next run.
+function activityStop(outcome, reason) {
+  if (!activityRun || !activityRun.timer) return;
+  activityTick();
+  clearInterval(activityRun.timer);
+  activityRun.timer = null;
+  var elapsed = formatDuration(Date.now() - activityRun.startedAt);
+  var rows = Object.keys(activityRun.rows).map(function (a) { return activityRun.rows[a]; });
+  rows.forEach(function (row) {
+    if (row.state === "working") activitySetState(row, outcome === "done" ? "done" : "error");
+  });
+  activityTick();
+  activityPanel.className = "activity-panel " + outcome;
+  if (outcome === "done") {
+    activityTitle.textContent = "Fertig";
+    activityElapsed.textContent = elapsed;
+    // A single agent without visible steps: nothing worth keeping on screen.
+    activityRun.hideTimer = setTimeout(activityClear, rows.length ? 8000 : 0);
+  } else {
+    activityTitle.textContent = "Abgebrochen" + (reason ? " \u2013 " + reason : "");
+    activityElapsed.textContent = elapsed;
+  }
+}
+
+function activityClear() {
+  if (activityRun) {
+    clearInterval(activityRun.timer);
+    clearTimeout(activityRun.hideTimer);
+  }
+  activityRun = null;
+  activityList.innerHTML = "";
+  activityPanel.hidden = true;
 }
 
 // ── DOM helpers ─────────────────────────────────────────────

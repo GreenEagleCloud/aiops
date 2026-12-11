@@ -14,6 +14,7 @@ from google.genai.types import Blob, Content, Part
 
 from app import config
 from app.agent_repo import get_agent
+from app.handlers.activity import activity_updates
 from app.handlers.agent_team_app import create_agent_app
 from app.handlers.session_handler import SessionHandler
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
@@ -224,8 +225,11 @@ class AgentTeamHandler:
         """
         if not isinstance(event.output, (dict, list)):
             return False
-        root = get_agent(self.agent_id).name if self.agent_id else None
-        return event.author != root
+        return event.author != self._root_name()
+
+    def _root_name(self) -> str | None:
+        """Name of the current root agent (author of its events)."""
+        return get_agent(self.agent_id).name if self.agent_id else None
 
     async def get_agent_response(self, user_query: str, *, files: list[dict] | None = None) -> str:
         """Send a user query and return the final agent response text."""
@@ -273,7 +277,10 @@ class AgentTeamHandler:
         """Stream events from the agent runner via run_async.
 
         Yields dicts with keys: ``type`` (event kind) and ``content`` (text).
-        Only events that carry textual content are yielded to the caller.
+        Only events that carry textual content are yielded as messages. In
+        addition, ``type: "activity"`` dicts report which agent is working on
+        what (``agent``, ``state``, ``detail``, optional ``label``) for the
+        work-in-progress panel of the UI.
 
         Args:
             user_query: The user's text message.
@@ -283,6 +290,7 @@ class AgentTeamHandler:
             raise RuntimeError("Agent team runner has not been created yet.")
 
         user_message = self._build_user_content(user_query, files)
+        root = self._root_name()
 
         try:
             async for event in self.runner.run_async(
@@ -290,6 +298,10 @@ class AgentTeamHandler:
                 session_id=self.session_id,
                 new_message=user_message,
             ):
+                # Activity also for hidden hand-offs: the challenger's verdict
+                # is not shown as a message, but it marks the challenger as done.
+                for item in activity_updates(event, root):
+                    yield {"type": "activity", **item}
                 if self._is_internal_handoff(event):
                     continue
                 # Extract text from event content parts

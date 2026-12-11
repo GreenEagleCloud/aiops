@@ -105,9 +105,15 @@
       <div id="chat-container">
       </div>
 
-      <div class="typing-indicator" id="typing">
-        Agent is thinking<span>.</span><span>.</span><span>.</span>
-      </div>
+      <!-- Work in progress: which agents of the run are working on what -->
+      <section class="activity-panel" id="activity-panel" hidden aria-label="Fortschritt der Agenten">
+        <div class="activity-head">
+          <span class="activity-spinner" aria-hidden="true"></span>
+          <span class="activity-title" id="activity-title" aria-live="polite">Agent arbeitet</span>
+          <span class="activity-elapsed" id="activity-elapsed">0:00</span>
+        </div>
+        <ul class="activity-list" id="activity-list"></ul>
+      </section>
 
       <div id="file-preview-bar" class="file-preview-bar"></div>
 
