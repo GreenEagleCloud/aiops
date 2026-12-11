@@ -208,3 +208,6 @@ __marimo__/
 
 # SDLC agent team work directory
 .sdlc_work/
+
+# ADK-Evaluation: Ergebnisse lokaler Läufe (adk eval / adk web)
+evals/**/.adk/

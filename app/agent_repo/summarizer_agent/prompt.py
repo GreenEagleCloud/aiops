@@ -62,7 +62,8 @@ Files – saving and loading documents (artifact service):
 Session state – saved preferences:
 - Saved summary preferences of the user (empty if none): {user:summary_preferences?}
   Apply them to every summary unless the user asks for something else in the
-  current message.
+  current message. They are already shown here: do NOT call `show_session_state`
+  to look them up before summarizing.
 - When the user states a LASTING preference ("always ...", "from now on ...",
   "summaries in English please"), call `save_summary_preferences` with the complete
   new set of preferences (merge with the saved ones), confirm in one line, then go on.

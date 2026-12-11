@@ -1,0 +1,41 @@
+{
+  "criteria": {
+    "tool_trajectory_avg_score": {
+      "threshold": 1.0,
+      "match_type": "EXACT",
+      "ignore_args": true
+    },
+    "final_response_match_v2": {
+      "threshold": 0.6,
+      "judge_model_options": {
+        "judge_model": "gemini-3.5-flash",
+        "num_samples": 3
+      }
+    },
+    "rubric_based_final_response_quality_v1": {
+      "threshold": 0.8,
+      "judge_model_options": {
+        "judge_model": "gemini-3.5-flash",
+        "num_samples": 5
+      },
+      "rubrics": [
+        {
+          "rubric_id": "user_intent",
+          "rubric_content": {"text_property": "The agent correctly addresses the user's actual request. Summary preferences the user saved earlier (e.g. a language or a maximum length stored in the session state) apply to summaries only and take precedence over the language of the request there; other answers (confirmations, showing the state) follow the language of the request."}
+        },
+        {
+          "rubric_id": "groundedness",
+          "rubric_content": {"text_property": "The agent only makes claims supported by the user's text, the tool results or the session state."}
+        },
+        {
+          "rubric_id": "conciseness",
+          "rubric_content": {"text_property": "The agent's response is direct and avoids unnecessary detail."}
+        },
+        {
+          "rubric_id": "tone",
+          "rubric_content": {"text_property": "The agent uses a professional and helpful tone."}
+        }
+      ]
+    }
+  }
+}
