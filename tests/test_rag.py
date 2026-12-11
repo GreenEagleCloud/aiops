@@ -75,3 +75,91 @@ def test_sample_corpus_covers_all_lectures():
     for slide in (1, 46, 63, 113, 126):
         assert f"(Slide {slide})" in text
     assert "![" not in text  # images removed
+
+
+# ── Upload lokaler Dokumente (UI-Endpunkt und Seed-Skript) ──────────────────
+
+class _FakeHandler:
+    available = True
+
+    def __init__(self, existing=()):
+        self.existing = list(existing)
+        self.uploaded = []
+
+    async def list_files(self):
+        return [{"name": f"rf/{n}", "display_name": n, "size_bytes": None} for n in self.existing]
+
+    async def upload_file(self, path, display_name):
+        self.uploaded.append((Path(path).suffix, Path(path).read_bytes(), display_name))
+        return {"status": "ok", "name": f"rf/{display_name}", "display_name": display_name}
+
+
+def _upload(name: str, data: bytes):
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    return UploadFile(file=BytesIO(data), filename=name)
+
+
+@pytest.fixture
+def router(monkeypatch):
+    from app.api.v1 import agent_router
+
+    fake = _FakeHandler(existing=["schon.md"])
+    monkeypatch.setattr(agent_router, "rag_engine_handler", fake)
+    return agent_router, fake
+
+
+@pytest.mark.asyncio
+async def test_upload_passes_file_with_its_name_and_type(router):
+    module, fake = router
+    result = await module.upload_rag_file(_upload("../ordner/Skript Teil 1.PDF", b"%PDF-1.7 ..."))
+    assert result["status"] == "ok"
+    # Nur der Dateiname zählt, die Endung bleibt für den Parser der RAG Engine erhalten.
+    assert fake.uploaded == [(".pdf", b"%PDF-1.7 ...", "Skript Teil 1.PDF")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name, data, status, text", [
+    ("bild.png", b"x", "error", "nicht unterstützt"),
+    ("leer.md", b"", "error", "leer"),
+    ("schon.md", b"# x", "skipped", "schon im Korpus"),
+])
+async def test_upload_rejects_or_skips(router, name, data, status, text):
+    module, fake = router
+    result = await module.upload_rag_file(_upload(name, data))
+    assert result["status"] == status and text in result["message"]
+    assert fake.uploaded == []
+
+
+@pytest.mark.asyncio
+async def test_upload_rejects_files_over_the_limit(router, monkeypatch):
+    module, fake = router
+    monkeypatch.setattr(module, "MAX_UPLOAD_BYTES", 10)
+    result = await module.upload_rag_file(_upload("gross.txt", b"x" * 11))
+    assert result["status"] == "error" and fake.uploaded == []
+
+
+def test_seed_script_collects_supported_files(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "seed_rag_corpus", Path(__file__).resolve().parent.parent / "scripts" / "seed_rag_corpus.py")
+    seed = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(seed)
+
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "a.pdf").write_bytes(b"%PDF")
+    (tmp_path / "sub" / "b.DOCX").write_bytes(b"PK")
+    (tmp_path / "bild.png").write_bytes(b"x")          # im Ordner still übergangen
+    (tmp_path / "leer.md").write_bytes(b"")
+    single = tmp_path / "notiz.toml"
+    single.write_text("x")
+
+    files, skipped = seed.collect([tmp_path, single, tmp_path / "fehlt.pdf"])
+    assert sorted(f.name for f in files) == ["a.pdf", "b.DOCX"]
+    assert any("leer.md" in s for s in skipped)
+    assert any("notiz.toml" in s and "nicht unterstützt" in s for s in skipped)
+    assert any("fehlt.pdf" in s and "nicht gefunden" in s for s in skipped)
+    assert not any("bild.png" in s for s in skipped)

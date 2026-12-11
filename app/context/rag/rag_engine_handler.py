@@ -30,6 +30,11 @@ _DISPLAY_NAME = "agentic-ai-engineering-rag"
 _CHUNK_SIZE = 1024
 _CHUNK_OVERLAP = 200
 
+# Dateitypen, die RAG Engine beim Upload parst, und die Grösse, die der Upload
+# pro Datei annimmt (upload_file: 25 MB).
+SUPPORTED_EXTENSIONS = frozenset({".pdf", ".md", ".txt", ".html", ".htm", ".docx", ".pptx", ".json", ".jsonl"})
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
 
 def _transformation_config() -> types.RagFileTransformationConfig:
     return types.RagFileTransformationConfig(

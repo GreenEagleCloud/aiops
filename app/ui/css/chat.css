@@ -549,6 +549,60 @@ header .sidebar-toggle {
   background: var(--btn-hover);
 }
 
+/* Upload lokaler Dokumente (Knopf oder Drag-and-drop) */
+.rag-drop {
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--widget-border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.rag-drop.dragover {
+  border-color: var(--primary);
+  background: var(--nav-hover);
+}
+
+.rag-drop button {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.rag-drop button:hover {
+  background: var(--btn-hover);
+}
+
+.rag-drop button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.rag-drop-hint,
+.rag-upload-status {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.rag-upload-status:empty {
+  display: none;
+}
+
+.rag-upload-status .err {
+  color: var(--error-text);
+}
+
 .rag-file-list {
   padding: 4px 14px 14px;
   display: flex;

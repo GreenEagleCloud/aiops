@@ -80,6 +80,13 @@
 
       <div class="sidebar-panel" id="panel-rag" style="display:none">
         <div class="current-agent-badge" id="rag-agent-badge"></div>
+        <div class="rag-drop" id="rag-drop">
+          <input type="file" id="rag-file-input" multiple hidden
+                 accept=".pdf,.md,.txt,.html,.htm,.docx,.pptx,.json,.jsonl" />
+          <button type="button" id="rag-upload-btn" onclick="document.getElementById('rag-file-input').click()">Dokumente hochladen</button>
+          <span class="rag-drop-hint">oder hierher ziehen · PDF, Markdown, Text, HTML, Word, PowerPoint · max. 25 MB</span>
+          <div class="rag-upload-status" id="rag-upload-status" aria-live="polite"></div>
+        </div>
         <div class="rag-import-bar">
           <input type="text" id="rag-gcs-input" placeholder="gs://bucket/path/to/file.pdf" />
           <button id="rag-import-btn" onclick="importRagFile()">Import</button>

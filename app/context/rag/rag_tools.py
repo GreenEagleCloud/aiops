@@ -26,11 +26,12 @@ _MAX_RESULTS = 10
 
 
 async def search_knowledge_base(query: str, max_results: int = 5) -> dict:
-    """Search the course knowledge base (lecture notes on agentic AI, Google ADK,
-    tools, MCP, A2A, agent teams, memory, artifacts and RAG) by meaning.
+    """Search the knowledge base by meaning: the course notes (agentic AI, Google
+    ADK, tools, MCP, A2A, agent teams, memory, artifacts and RAG) and the documents
+    the user uploaded (PDF, Word, PowerPoint, Markdown, text).
 
-    Use it for questions about the course content or concepts covered in the
-    lectures. Phrase the query as a specific question or keywords.
+    Use it for questions about the course content or the uploaded documents.
+    Phrase the query as a specific question or keywords.
 
     Args:
         query: What to look for, e.g. "difference between graph-based and dynamic workflows".

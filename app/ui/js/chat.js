@@ -364,6 +364,50 @@ async function importRagFile() {
   }
 }
 
+// Lokale Dokumente hochladen: eine Datei pro Anfrage, nacheinander (RAG Engine
+// parst und embedded jede Datei; ein Upload dauert einige Sekunden).
+async function uploadRagFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList || []);
+  if (!files.length) return;
+  var btn = document.getElementById("rag-upload-btn");
+  var status = document.getElementById("rag-upload-status");
+  var lines = [];
+  btn.disabled = true;
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i];
+    status.textContent = "Lade " + (i + 1) + "/" + files.length + ": " + f.name + " …";
+    var form = new FormData();
+    form.append("file", f, f.name);
+    try {
+      var resp = await fetch("/api/v1/rag/upload", { method: "POST", body: form });
+      var data = await resp.json();
+      if (data.status === "ok") lines.push("✓ " + f.name);
+      else if (data.status === "skipped") lines.push("– " + (data.message || f.name));
+      else lines.push('<span class="err">✗ ' + escapeHtml(data.message || data.detail || f.name) + "</span>");
+    } catch (e) {
+      lines.push('<span class="err">✗ ' + escapeHtml(f.name + ": " + e.message) + "</span>");
+    }
+    loadRagFiles();
+  }
+  status.innerHTML = lines.map(function (l) { return l.charAt(0) === "<" ? l : escapeHtml(l); }).join("<br>");
+  btn.disabled = false;
+  document.getElementById("rag-file-input").value = "";
+}
+
+(function initRagUpload() {
+  var input = document.getElementById("rag-file-input");
+  var drop = document.getElementById("rag-drop");
+  if (!input || !drop) return;
+  input.addEventListener("change", function () { uploadRagFiles(input.files); });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("dragover"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("dragover"); });
+  });
+  drop.addEventListener("drop", function (e) { uploadRagFiles(e.dataTransfer.files); });
+})();
+
 async function deleteRagFile(fileName) {
   if (!confirm("Remove this document from the RAG corpus?")) return;
   try {

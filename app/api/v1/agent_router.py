@@ -1,8 +1,10 @@
 """Agent listing API – v1."""
 
 import base64
+import tempfile
+from pathlib import Path
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -10,7 +12,7 @@ from app.agent_repo import list_agents
 from app import config
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
 from app.context.memory.memory_bank_handler import memory_bank_handler
-from app.context.rag.rag_engine_handler import rag_engine_handler
+from app.context.rag.rag_engine_handler import MAX_UPLOAD_BYTES, SUPPORTED_EXTENSIONS, rag_engine_handler
 from app.context.state import describe_session
 from app.handlers.session_handler import session_handler
 
@@ -144,6 +146,34 @@ async def import_rag_files(body: RagImportRequest) -> dict:
     if not rag_engine_handler.available:
         return {"status": "error", "message": "RAG engine not available"}
     return await rag_engine_handler.import_files(body.gcs_uris)
+
+
+@agent_router.post("/rag/upload")
+async def upload_rag_file(file: UploadFile = File(...)) -> dict:
+    """Lädt ein lokales Dokument (PDF, Markdown, Text, HTML, Word, PowerPoint, JSON)
+    direkt in den RAG-Korpus, ohne Umweg über Cloud Storage.
+
+    Eine Datei pro Anfrage (Cloud Run nimmt höchstens 32 MB pro Anfrage an).
+    Gibt es im Korpus schon eine Datei mit demselben Namen, wird sie übersprungen.
+    """
+    if not rag_engine_handler.available:
+        return {"status": "error", "message": "RAG engine not available"}
+    name = Path(file.filename or "").name
+    suffix = Path(name).suffix.lower()
+    if not name or suffix not in SUPPORTED_EXTENSIONS:
+        allowed = ", ".join(sorted(SUPPORTED_EXTENSIONS))
+        return {"status": "error", "message": f"Dateityp nicht unterstützt: {name or '?'} (erlaubt: {allowed})"}
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        return {"status": "error", "message": f"{name} ist grösser als {MAX_UPLOAD_BYTES // 2**20} MB"}
+    if not data:
+        return {"status": "error", "message": f"{name} ist leer"}
+    if any(f["display_name"] == name for f in await rag_engine_handler.list_files()):
+        return {"status": "skipped", "message": f"{name} ist schon im Korpus", "display_name": name}
+    with tempfile.TemporaryDirectory() as tmp:     # RAG Engine liest den Upload von einem Dateipfad
+        path = Path(tmp) / f"upload{suffix}"
+        path.write_bytes(data)
+        return await rag_engine_handler.upload_file(str(path), display_name=name)
 
 
 @agent_router.delete("/rag/files")
