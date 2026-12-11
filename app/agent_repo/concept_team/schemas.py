@@ -35,3 +35,67 @@ class Challenge(BaseModel):
     def accepted(self) -> bool:
         """The rule lives in code: ACCEPT only counts without blocker/major findings."""
         return self.verdict == "ACCEPT" and not self.blocking()
+
+
+# ── Data contract of the concept architect ───────────────────────────────────
+# The architect returns the concept as structured data (output_schema=Concept):
+# the LLM supplies the content and the figure data, the code draws the figures
+# (figures.py) and builds Markdown, HTML and PDF from it (document.py).
+
+Kind = Literal["warum", "was", "wie", "grenzen"]
+
+FigureType = Literal["beforeafter", "pressure", "blackbox", "flow", "cycle", "timeline", "stack",
+                     "matrix", "compare"]
+
+
+class FigureItem(BaseModel):
+    label: str = Field(description="Short name of the element, at most 5 words")
+    detail: str = Field(default="", description="Optional short explanation, at most 12 words")
+    value: float | None = Field(default=None, description="Number from the dossier (pressure, compare, "
+                                                         "timeline duration); null if the dossier has none")
+    unit: str = Field(default="", description="Unit of value, e.g. 'h/Monat', 'CHF', '%', 'Wochen'")
+    before: str = Field(default="", description="beforeafter only: the situation today / without the solution")
+    after: str = Field(default="", description="beforeafter only: the situation with the solution")
+    group: str = Field(default="", description="blackbox only: 'in' (input), 'out' (output) or 'core' "
+                                               "(capability inside the boundary)")
+    accent: bool = Field(default=False, description="Highlight this element (recommended option, the part "
+                                                    "the concept changes)")
+
+
+class Figure(BaseModel):
+    type: FigureType = Field(description="warum: beforeafter|pressure; was: blackbox; "
+                                         "wie: flow|cycle|timeline|stack; grenzen: matrix|compare")
+    title: str = Field(description="What the figure shows, one short sentence")
+    caption: str = Field(description="One or two sentences: the relationship the reader should see, "
+                                     "with source numbers [n] for numbers")
+    items: list[FigureItem] = Field(description="The elements of the figure (see the type rules)")
+    left_label: str = Field(default="", description="beforeafter: heading of the 'before' column")
+    right_label: str = Field(default="", description="beforeafter: heading of the 'after' column")
+    center: str = Field(default="", description="blackbox: name of the solution; cycle: what the cycle "
+                                                "keeps going")
+    x_label: str = Field(default="", description="matrix: horizontal axis, low → high")
+    y_label: str = Field(default="", description="matrix: vertical axis, low → high")
+
+
+class Section(BaseModel):
+    id: str = Field(description="Short unique slug, e.g. 'warum-kosten'")
+    kind: Kind = Field(description="Level of the ladder: warum, was, wie, grenzen")
+    title: str = Field(description="Section heading")
+    lead: str = Field(description="One or two sentences: why this section matters, with source numbers [n]")
+    serves: str = Field(default="", description="wie only: id of the warum section this mechanism solves")
+    figure: Figure = Field(description="The introductory figure of the section")
+    body: str = Field(description="Details in Markdown (paragraphs, bullet lists, **bold**, ### sub-headings; "
+                                  "no tables, no images), keep the source numbers [n]")
+
+
+class Concept(BaseModel):
+    title: str = Field(description="Title of the concept")
+    one_liner: str = Field(description="The whole why in one sentence")
+    sections: list[Section] = Field(description="The ladder: warum+ → was → wie+ → grenzen+")
+    sources: list[str] = Field(default_factory=list,
+                               description="One entry per source: '[n] Title – URL', numbers as in the dossier")
+    assumptions: list[str] = Field(default_factory=list,
+                                   description="Assumptions and open questions not covered by the dossier")
+    revision_notes: list[str] = Field(default_factory=list,
+                                      description="Revision rounds only: one entry per finding, how it was "
+                                                  "handled or why not")

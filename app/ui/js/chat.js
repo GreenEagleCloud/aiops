@@ -177,11 +177,16 @@ function renderArtifactList(artifacts) {
     var item = document.createElement("a");
     item.className = "artifact-item";
     item.href = "/api/v1/artifacts/download?agent_id=" + encodeURIComponent(selectedAgentId) + "&filename=" + encodeURIComponent(name);
-    item.download = name;
+    if (name.endsWith(".html")) {
+      item.target = "_blank";          // opens in a new tab (sandboxed by the server)
+      item.rel = "noopener";
+    } else {
+      item.download = name;
+    }
     item.innerHTML =
       '<span class="artifact-icon">' + artifactIcon(name) + '</span>' +
       '<span class="artifact-name" title="' + escapeHtml(name) + '">' + escapeHtml(name) + '</span>' +
-      '<span class="artifact-download">⬇</span>';
+      '<span class="artifact-download">' + (name.endsWith(".html") ? "↗" : "⬇") + '</span>';
     artifactListEl.appendChild(item);
   });
 }
@@ -189,6 +194,7 @@ function renderArtifactList(artifacts) {
 function artifactIcon(filename) {
   if (filename.endsWith(".pdf")) return "\uD83D\uDCC4";
   if (filename.endsWith(".md"))  return "\uD83D\uDCDD";
+  if (filename.endsWith(".html")) return "\uD83C\uDF10";
   if (filename.endsWith(".txt")) return "\uD83D\uDCC3";
   return "\uD83D\uDCCE";
 }

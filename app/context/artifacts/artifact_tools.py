@@ -17,6 +17,7 @@ stores the artifact in the user namespace, so it is available in all sessions.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 
@@ -66,12 +67,26 @@ def _clean_inline(text: str) -> str:
     text = re.sub(r"`([^`]*)`", r"\1", text)                 # inline code
     text = re.sub(r"(?<!\*)\*(?!\*)([^*]+)(?<!\*)\*(?!\*)", r"\1", text)  # *italic*
     text = text.replace("__", "").replace("--", "–")         # fpdf2 markers for italic / underline
+    return clean_pdf_text(text)
+
+
+def clean_pdf_text(text: str) -> str:
+    """Drop characters the embedded font cannot draw (e.g. emoji)."""
     supported = _supported_codepoints()
-    return "".join(c for c in text if ord(c) in supported or c in "\n\t")  # e.g. drop emoji
+    return "".join(c for c in text if ord(c) in supported or c in "\n\t")
 
 
-def markdown_to_pdf(markdown: str, title: str = "") -> bytes:
-    """Render simple Markdown (headings, lists, paragraphs, **bold**, rules) to PDF bytes."""
+# A line "[[figure:key]]" is replaced by a drawing: key → (draw, height).
+# draw(pdf, x_mm, y_mm, width_mm) draws at that position, height(width_mm) is its height in mm.
+_FIGURE = re.compile(r"^\[\[figure:([\w-]+)\]\]$")
+FigureDrawers = dict[str, tuple[Callable[[FPDF, float, float, float], float], Callable[[float], float]]]
+
+
+def markdown_to_pdf(markdown: str, title: str = "", figures: FigureDrawers | None = None) -> bytes:
+    """Render simple Markdown (headings, lists, paragraphs, **bold**, rules) to PDF bytes.
+
+    ``figures`` draws vector graphics in place of ``[[figure:key]]`` lines.
+    """
     pdf = FPDF(format="A4")
     pdf.set_margins(20, 20, 20)
     pdf.set_auto_page_break(auto=True, margin=18)
@@ -89,7 +104,7 @@ def markdown_to_pdf(markdown: str, title: str = "") -> bytes:
         pdf.set_x(pdf.l_margin + indent)
         if bullet:
             pdf.cell(6, size * 0.55, bullet)
-        pdf.multi_cell(0, size * 0.55, _clean_inline(text), markdown=True,
+        pdf.multi_cell(0, size * 0.55, _clean_inline(text), markdown=True, align="L",  # no wide gaps
                        new_x="LMARGIN", new_y="NEXT")
 
     if title:
@@ -107,7 +122,14 @@ def markdown_to_pdf(markdown: str, title: str = "") -> bytes:
             pdf.set_fill_color(240, 240, 240)
             pdf.multi_cell(0, 5, _clean_inline(line) or " ", fill=True, new_x="LMARGIN", new_y="NEXT")
             continue
-        if not line.strip():
+        if (m := _FIGURE.match(line.strip())) and figures and m.group(1) in figures:
+            draw, height = figures[m.group(1)]
+            width = pdf.w - pdf.l_margin - pdf.r_margin
+            if pdf.get_y() + height(width) > pdf.page_break_trigger:
+                pdf.add_page()
+            y = pdf.get_y() + 2
+            pdf.set_y(y + draw(pdf, pdf.l_margin, y, width) + 2)
+        elif not line.strip():
             pdf.ln(3)
         elif re.fullmatch(r"\s*([-*_])\s*(\1\s*){2,}", line):
             pdf.ln(2)
@@ -121,6 +143,11 @@ def markdown_to_pdf(markdown: str, title: str = "") -> bytes:
             para(m.group(2), indent=4 + len(m.group(1)) * 2, bullet="•")
         elif m := _NUMBERED.match(line):
             para(m.group(3), indent=4 + len(m.group(1)) * 2, bullet=f"{m.group(2)}.")
+        elif re.fullmatch(r"\s*\|.*\|\s*", line):            # table row → cells in one line
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+                continue
+            para("  ·  ".join(cells), size=10)
         elif line.lstrip().startswith(">"):
             pdf.set_text_color(90, 90, 90)
             para(line.lstrip("> "), indent=6)
@@ -191,4 +218,4 @@ async def save_pdf_document(filename: str, content: str, title: str, tool_contex
     return await _save(tool_context, name, data, PDF_MIME)
 
 
-__all__ = ["save_markdown_document", "save_pdf_document", "markdown_to_pdf", "safe_filename"]
+__all__ = ["save_markdown_document", "save_pdf_document", "markdown_to_pdf", "clean_pdf_text", "safe_filename"]

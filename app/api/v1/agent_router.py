@@ -67,11 +67,14 @@ async def download_artifact(
     else:
         return Response(content="Artifact has no content", status_code=404)
 
-    return Response(
-        content=data,
-        media_type=mime,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if mime == "text/html":
+        # Concept documents open in a browser tab. The sandbox gives the page an
+        # opaque origin: its scripts (theme toggle, navigation) run, but cannot
+        # reach the app's cookies, storage or API.
+        headers = {"Content-Disposition": f'inline; filename="{filename}"',
+                   "Content-Security-Policy": "sandbox allow-scripts"}
+    return Response(content=data, media_type=mime, headers=headers)
 
 
 @agent_router.get("/session")
