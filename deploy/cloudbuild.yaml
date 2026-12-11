@@ -1,119 +1,186 @@
 # =============================================================================
-# Cloud Build pipeline — builds the app container, pushes it to Artifact
-# Registry (europe-west3), deploys a new revision to Cloud Run, and allows
-# public (unauthenticated) access to the service.
+# Cloud-Build-Pipeline: baut die drei Images des Dienstes, lädt sie in die
+# Artifact Registry, deployt eine neue Cloud-Run-Revision (deploy/service.yaml)
+# und gibt den Dienst öffentlich frei.
+#
+#   1. Images bauen (parallel)   app · eventfrog-mcp · summary-critic
+#   2. Images pushen             Tags :<BUILD_ID> und :latest
+#   3. Deployen                  Platzhalter in service.yaml ersetzen, replace
+#   4. Öffentlich freigeben      allUsers → roles/run.invoker
+#   5. URL ausgeben
 # =============================================================================
 #
-# Trigger manually:
+# Manuell starten (aus dem Projektverzeichnis):
 #   gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml .
 #
-# Or set up a trigger via the Console / Terraform so every push to main runs
-# this pipeline automatically.
+# Mit anderen Werten, z. B. eigenem Bucket:
+#   gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml \
+#     --substitutions=_BUCKET=mein-bucket .
 #
-# Prerequisites (one-time, per project): see "1.3 One-time setup" in
-# deploy/README.md. It runs scripts/setup_iam.sh (APIs + IAM roles for the
-# Cloud Build and Cloud Run service accounts) and creates the Artifact
-# Registry repository that step 2 pushes to.
+# Oder als Trigger (Console/Terraform), damit jeder Push auf main deployt.
+#
+# Voraussetzungen (einmal pro Projekt, deploy/README.md, Abschnitt 1.3):
+# scripts/setup_iam.sh (APIs, IAM-Rollen, Secret eventfrog-api-key) und das
+# Artifact-Registry-Repository ${_REPOSITORY} in ${_REGION}.
 
 # ----------------------------------------------------------------------------
-# Substitutions
+# Substitutionen
 #
-# User-defined variables (prefixed with `_`) are interpolated as ${_NAME}.
-# Built-in variables (no prefix) come from Cloud Build itself:
-#   - ${PROJECT_ID}  → the GCP project running the build
-#   - ${BUILD_ID}    → UUID of this build (always populated)
-#   - ${SHORT_SHA}   → first 7 chars of the commit SHA — ONLY set when the
-#                      build is triggered from a git source. It is EMPTY for
-#                      manual `gcloud builds submit` runs, which is why we
-#                      tag images with ${BUILD_ID} instead.
+# Eigene Variablen beginnen mit "_" und werden als ${_NAME} eingesetzt.
+# Eingebaute Variablen kommen von Cloud Build:
+#   ${PROJECT_ID}  Projekt des Builds
+#   ${BUILD_ID}    UUID des Builds (immer gesetzt). ${SHORT_SHA} wäre nur bei
+#                  Triggern aus Git gesetzt, nicht bei `gcloud builds submit`;
+#                  deshalb tragen die Images die BUILD_ID als Tag.
 # ----------------------------------------------------------------------------
 substitutions:
+  # Region für Artifact Registry und Cloud Run. Eine echte Region, keine
+  # Multi-Region wie "eu" (die gibt es nur für die Gemini-Aufrufe).
+  # Muss zum Image-Pfad und zum Label cloud.googleapis.com/location in
+  # deploy/service.yaml passen.
   _REGION: europe-west3
-  # Artifact Registry Docker repository in ${_REGION}.
+  # Docker-Repository in der Artifact Registry.
   _REPOSITORY: agentic-ai-engineering
-  # The image repository name. We do NOT include ${PROJECT_ID} here because
-  # Cloud Build does not recursively expand built-in substitutions inside
-  # other substitution values (without `options.dynamic_substitutions: true`).
-  # Instead, ${PROJECT_ID} is referenced directly in each step / image entry.
-  _IMAGE_NAME: agentic-ai-engineering
+  # Name des Cloud-Run-Dienstes (= metadata.name in deploy/service.yaml).
+  _SERVICE: agentic-ai-engineering
+  # Images: Haupt-App und die beiden Sidecars.
+  _IMAGE_APP: agentic-ai-engineering
+  _IMAGE_EVENTS: eventfrog-mcp
+  _IMAGE_CRITIC: summary-critic
+  # Cloud-Storage-Bucket für die Artefakte (ersetzt BUCKET_NAME in service.yaml).
+  _BUCKET: gec-bucket
 
+# ${PROJECT_ID} steht direkt in den Pfaden: Cloud Build setzt eingebaute
+# Variablen in Substitutionswerten ohne dynamic_substitutions nicht ein.
 
-# ----------------------------------------------------------------------------
-# Steps run sequentially in their own container.
-# Each step's `name` is the builder image; `args` are passed to its entrypoint.
-# ----------------------------------------------------------------------------
 steps:
-  # ── 1. Build the app image ────────────────────────────────────────────────
-  # Tags it twice: with the immutable BUILD_ID (for traceability/rollback)
-  # and with `latest` (for convenience). BUILD_ID is always available;
-  # SHORT_SHA is only set when triggered from a git source.
-  - name: "gcr.io/cloud-builders/docker"
+  # ── 1. Images bauen (parallel: waitFor "-" = sofort starten) ────────────
+  # Haupt-App: Kontext ist das Projektverzeichnis, Dockerfile in deploy/.
+  - id: build-app
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["-"]
     args:
-      - "build"
-      - "-t"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:${BUILD_ID}"
-      - "-t"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:latest"
-      - "-f"
-      - "deploy/Dockerfile"
-      - "."
+      - build
+      - -f
+      - deploy/Dockerfile
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_APP}:${BUILD_ID}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_APP}:latest
+      - .
 
-  # ── 2. Push both tags to Artifact Registry ──────────────────────────────
-  # `--all-tags` pushes every tag of the named repository in one network call.
-  - name: "gcr.io/cloud-builders/docker"
+  # Sidecar Eventfrog-MCP: eigener Kontext mit eigenem Dockerfile.
+  - id: build-events
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["-"]
     args:
-      - "push"
-      - "--all-tags"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}"
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_EVENTS}:${BUILD_ID}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_EVENTS}:latest
+      - mcp_servers/eventfrog
 
-  # ── 3. Deploy a new Cloud Run revision ────────────────────────────────────
-  # `service.yaml` is templated with `PROJECT_ID` and `:latest` placeholders;
-  # we substitute the real values here so the revision is pinned to the exact
-  # image built in step 1 (immutable, reproducible rollouts).
+  # Sidecar Summary-Critic (A2A).
+  - id: build-critic
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["-"]
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_CRITIC}:${BUILD_ID}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_CRITIC}:latest
+      - external_agents/summary_critic
+
+  # ── 2. Images pushen ────────────────────────────────────────────────────
+  # Vor dem Deploy, denn Cloud Run zieht die Images aus der Registry.
+  # --all-tags pusht beide Tags in einem Aufruf.
+  - id: push-app
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-app]
+    args: [push, --all-tags, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_APP}"]
+
+  - id: push-events
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-events]
+    args: [push, --all-tags, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_EVENTS}"]
+
+  - id: push-critic
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-critic]
+    args: [push, --all-tags, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_CRITIC}"]
+
+  # ── 3. Neue Cloud-Run-Revision deployen ─────────────────────────────────
+  # service.yaml enthält Platzhalter; sed schreibt eine ausgefüllte Kopie.
+  # ":latest" wird zu ":<BUILD_ID>", damit die Revision genau die Images
+  # dieses Builds verwendet (reproduzierbar, Rollback auf alte Revision
+  # möglich). Mit ":latest" sähe Cloud Run bei unveränderter Datei keine
+  # Änderung und erzeugte keine neue Revision.
   #
-  # Note the doubled `$$` below: Cloud Build first interpolates its own
-  # ${...} substitutions in this string, then bash receives literal `$VAR`
-  # references and expands them at runtime. We use `$PROJECT_ID` and
-  # `$BUILD_ID` from the env block to avoid double-expansion issues.
-  - name: "gcr.io/cloud-builders/gcloud"
-    entrypoint: "bash"
+  # "$$" ergibt ein wörtliches "$" für bash: Cloud Build setzt zuerst seine
+  # ${...}-Substitutionen ein, bash liest danach die Umgebungsvariablen.
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    waitFor: [push-app, push-events, push-critic]
+    entrypoint: bash
     env:
-      - "PROJECT_ID=${PROJECT_ID}"
-      - "BUILD_ID=${BUILD_ID}"
-      - "REGION=${_REGION}"
+      - PROJECT_ID=${PROJECT_ID}
+      - BUILD_ID=${BUILD_ID}
+      - REGION=${_REGION}
+      - BUCKET=${_BUCKET}
     args:
-      - "-c"
+      - -c
       - |
         set -euo pipefail
         sed -e "s|PROJECT_ID|$$PROJECT_ID|g" \
+            -e "s|BUCKET_NAME|$$BUCKET|g" \
             -e "s|:latest|:$$BUILD_ID|g" \
-            deploy/service.yaml > /tmp/service.yaml
-        gcloud run services replace /tmp/service.yaml \
-          --region "$$REGION"
+            deploy/service.yaml > /workspace/service.yaml
+        gcloud run services replace /workspace/service.yaml --region "$$REGION"
 
-  # ── 4. Allow public access ────────────────────────────────────────────────
-  # Cloud Run requires IAM authentication by default and answers 403
-  # Forbidden otherwise. Granting `allUsers` the invoker role makes the chat
-  # UI reachable without login. Anyone with the URL can then use the agents
-  # (and your Gemini quota). The binding is idempotent, so re-running it on
-  # every deploy is harmless. Delete this step to keep the service private.
-  # Requires roles/run.admin for the Cloud Build service account (see above).
-  - name: "gcr.io/cloud-builders/gcloud"
+  # ── 4. Öffentlich freigeben (Invoker-IAM-Prüfung abschalten) ────────────
+  # Ohne diese Bindung verlangt Cloud Run IAM-Authentifizierung und antwortet
+  # allen anderen mit 403 Forbidden. Danach kann jede Person mit der URL die
+  # Agenten nutzen (auf Kosten des Gemini-Kontingents). Die Bindung ist
+  # idempotent. Schritt löschen, damit der Dienst privat bleibt.
+  - id: allow-public
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    waitFor: [deploy]
+    entrypoint: gcloud
     args:
-      - "run"
-      - "services"
-      - "add-iam-policy-binding"
-      - "agentic-ai-engineering"
-      - "--region=${_REGION}"
-      - "--member=allUsers"
-      - "--role=roles/run.invoker"
+      - run
+      - services
+      - add-iam-policy-binding
+      - ${_SERVICE}
+      - --region=${_REGION}
+      - --member=allUsers
+      - --role=roles/run.invoker
 
-# ----------------------------------------------------------------------------
-# Declared output images.
-# Listing them under `images:` makes Cloud Build record digests in the build
-# metadata and (re-)push them on success. Required for Binary Authorization
-# and for the build summary in the Cloud Console.
-# ----------------------------------------------------------------------------
+  # ── 5. URL ausgeben ─────────────────────────────────────────────────────
+  - id: show-url
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    waitFor: [allow-public]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        URL=$$(gcloud run services describe ${_SERVICE} --region ${_REGION} --format 'value(status.url)')
+        echo "Chat-UI: $$URL/"
+
+# Bilder, deren Digests Cloud Build im Build festhält (Console, Binary
+# Authorization). Sie sind in Schritt 2 schon gepusht.
 images:
-  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:${BUILD_ID}"
-  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:latest"
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_APP}:${BUILD_ID}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_EVENTS}:${BUILD_ID}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_CRITIC}:${BUILD_ID}
+
+options:
+  # Build-Logs nur in Cloud Logging (nötig, falls der Build mit einem eigenen
+  # Service-Account läuft; sonst bräuchte es einen Log-Bucket).
+  logging: CLOUD_LOGGING_ONLY
+  # Fehlt eine Substitution in einem Aufruf, nicht abbrechen.
+  substitutionOption: ALLOW_LOOSE
+
+# Drei Image-Builds + Deploy; der erste Build ohne Cache dauert am längsten.
+timeout: 1800s

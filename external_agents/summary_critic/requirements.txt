@@ -1,2 +1,5 @@
 google-adk[a2a]==2.15.1
+# Gleiche A2A-Version wie die App (uv.lock): a2a-sdk 1.x liefert eine Agent-Card
+# im Format von A2A 1.0 (ohne "url"), die der Client der App nicht lesen kann.
+a2a-sdk==0.3.26
 uvicorn>=0.30

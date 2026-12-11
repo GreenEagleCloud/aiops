@@ -1,0 +1,27 @@
+# Was `gcloud builds submit` NICHT zu Cloud Build hochlädt.
+# Gebraucht werden nur: pyproject.toml, uv.lock, agentic_ai_main.py, app/,
+# deploy/, mcp_servers/eventfrog/ und external_agents/summary_critic/.
+# Innerhalb der Images filtert zusätzlich .dockerignore.
+
+# Alles aus .gitignore (u. a. .env, .venv, __pycache__, logs)
+#!include:.gitignore
+
+.gcloudignore
+.git
+.gitignore
+.venv/
+.env
+.env.*
+
+# Lokale Daten, Tests, Doku und Unterlagen
+data/
+docs/
+SDLC/
+tests/
+htmlcov/
+logs/
+*.pdf
+*.md
+
+# Agent-Evaluation (läuft lokal, nicht in Cloud Build)
+evals/

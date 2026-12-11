@@ -16,4 +16,6 @@ COPY --chown=user critic_agent.py .
 USER user
 
 EXPOSE 8010 7860
-CMD ["sh", "-c", "uvicorn critic_agent:app --host 0.0.0.0 --port ${PORT}"]
+# exec: uvicorn ersetzt die Shell und bekommt SIGTERM direkt (sauberes Beenden,
+# z. B. beim Herunterskalieren als Sidecar auf Cloud Run).
+CMD ["sh", "-c", "exec uvicorn critic_agent:app --host 0.0.0.0 --port ${PORT}"]

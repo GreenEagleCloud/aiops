@@ -1,15 +1,28 @@
 # =============================================================================
-# Cloud Run service definition (Knative Serving v1 schema).
+# Cloud-Run-Dienst (Knative Serving v1) mit drei Containern pro Instanz:
 #
-# Deploy with:
-#   gcloud run services replace deploy/service.yaml --region europe-west3
+#   app             Ingress-Container: FastAPI + ADK-Agenten + Chat-UI   :8080
+#   eventfrog-mcp   Sidecar: MCP-Server des Event-Agenten                :8001
+#   summary-critic  Sidecar: A2A-Kritiker der Summarizer-Pipeline        :8010
 #
-# Cloud Build does this automatically via deploy/cloudbuild.yaml (it rewrites
-# the PROJECT_ID placeholder and the `:latest` tag to the immutable BUILD_ID).
+# Die Container einer Instanz teilen sich das Netzwerk: Die App erreicht die
+# Sidecars wie lokal über localhost (EVENTS_MCP_URL, SUMMARY_CRITIC_URL). Von
+# aussen erreichbar ist nur der Port des Ingress-Containers. Die Sidecars
+# skalieren deshalb automatisch mit der App mit.
 #
-# Public access (allUsers → roles/run.invoker) is not part of this file: IAM
-# bindings are set separately. Cloud Build grants it on every deploy; after a
-# manual `replace`, grant it once:
+# Platzhalter, die Cloud Build (deploy/cloudbuild.yaml) vor dem Deploy ersetzt:
+#   PROJECT_ID   → Projekt-ID
+#   BUCKET_NAME  → Cloud-Storage-Bucket für die Artefakte
+#   :latest      → :<BUILD_ID> (unveränderliches Image pro Build)
+#
+# Manuell deployen (Platzhalter ersetzen, Datei im Repo bleibt unverändert):
+#   sed -e "s|PROJECT_ID|<PROJECT_ID>|g" -e "s|BUCKET_NAME|<BUCKET>|g" \
+#     deploy/service.yaml > /tmp/service.yaml
+#   gcloud run services replace /tmp/service.yaml --region europe-west3
+#
+# Öffentlicher Zugang (allUsers → roles/run.invoker) ist eine IAM-Bindung und
+# nicht Teil dieser Datei. Cloud Build setzt sie bei jedem Deploy, nach einem
+# manuellen `replace` einmal:
 #   gcloud run services add-iam-policy-binding agentic-ai-engineering \
 #     --region=europe-west3 --member=allUsers --role=roles/run.invoker
 # =============================================================================
@@ -19,150 +32,162 @@ kind: Service
 metadata:
   name: agentic-ai-engineering
   labels:
+    # Muss zu --region von `gcloud run services replace` passen.
     cloud.googleapis.com/location: europe-west3
     app: agentic-ai-engineering
     component: api
     managed-by: cloud-build
   annotations:
-    # Accept traffic from the public internet (vs. internal / LB only).
+    # Verkehr aus dem öffentlichen Internet annehmen (statt nur intern/LB).
     run.googleapis.com/ingress: all
 
 spec:
-  # ── Traffic routing ──────────────────────────────────────────────────────
-  # Always send 100% to the latest revision created by this replace call.
+  # ── Traffic ─────────────────────────────────────────────────────────────
+  # 100 % auf die neueste Revision. Für Canary-Releases stattdessen Anteile
+  # auf benannte Revisionen verteilen (`gcloud run services update-traffic`).
   traffic:
     - percent: 100
       latestRevision: true
 
   template:
     metadata:
-      # The revision name suffix is auto-generated; leave `name:` unset so
-      # each deploy creates a new, immutable revision.
+      # Kein `name:`: Jeder Deploy erzeugt eine neue, unveränderliche Revision.
       annotations:
-        # Autoscaling bounds.
+        # ── Skalierung ──────────────────────────────────────────────────
+        # Cloud Run fügt Instanzen hinzu, wenn die laufenden ihre
+        # containerConcurrency erreichen, und entfernt sie im Leerlauf.
+        # minScale 0: skaliert auf null, kostet im Leerlauf nichts, dafür ein
+        #             Kaltstart (~10–20 s) bei der ersten Anfrage.
+        #             "1" hält eine Instanz warm (laufende Kosten).
+        # maxScale 3: Kostendeckel, auch gegen Missbrauch der öffentlichen URL.
+        # Ohne neuen Build ändern:
+        #   gcloud run services update agentic-ai-engineering \
+        #     --region europe-west3 --min-instances 1 --max-instances 5
+        # (Der nächste Cloud-Build-Deploy setzt wieder die Werte dieser Datei.)
         autoscaling.knative.dev/minScale: "0"
         autoscaling.knative.dev/maxScale: "3"
 
-        # 2nd-gen execution environment — strongly recommended for Python
-        # apps that load heavy native deps (numpy, grpc, etc.).
+        # Ausführungsumgebung der 2. Generation (volles Linux, nötig für Sidecars
+        # mit gemeinsamem localhost und für schwere native Pakete wie grpc).
         run.googleapis.com/execution-environment: gen2
 
-        # Grant the container a full CPU during startup to cut cold-start
-        # latency (useful while uvicorn + ADK import modules).
+        # Volle CPU während des Starts: verkürzt den Kaltstart (ADK-Importe).
         run.googleapis.com/startup-cpu-boost: "true"
 
-        # CPU is only allocated while a request is in flight. Set to
-        # "true" if you need background tasks between requests (costs more).
+        # CPU nur während laufender Anfragen (günstiger). Ein offener WebSocket
+        # zählt als laufende Anfrage, ein Concept-Team-Lauf bekommt also CPU.
         run.googleapis.com/cpu-throttling: "true"
 
-        # Pin sessions to the same instance for the duration of a session
-        # cookie. Useful for stateful agent conversations.
+        # Ein Browser landet wiederholt auf derselben Instanz (Cookie). Die
+        # Sessions liegen ohnehin in Agent Runtime (SESSION_BACKEND=VERTEX).
         run.googleapis.com/sessionAffinity: "true"
 
+        # Startreihenfolge: Die App startet erst, wenn beide Sidecars ihre
+        # Startup-Probe bestanden haben (die Agenten verbinden sich beim
+        # ersten Aufruf mit ihnen).
+        run.googleapis.com/container-dependencies: '{"app":["eventfrog-mcp","summary-critic"]}'
+
     spec:
-      # Max concurrent requests per container instance. Adjust based on how
-      # CPU-bound vs IO-bound the agent is.
+      # Gleichzeitige Anfragen (inkl. offener WebSockets) pro Instanz. Die
+      # Agenten warten fast nur auf Gemini (I/O), daher der Standardwert 80.
+      # Kleiner = bessere Latenz pro Anfrage, aber mehr Instanzen.
       containerConcurrency: 80
 
-      # Per-request timeout (seconds). It also limits how long a WebSocket stays
-      # open: a concept team run (research + several challenge rounds) can take
-      # several minutes, so allow 15 min.
+      # Zeitlimit pro Anfrage in Sekunden (max. 3600). Begrenzt auch, wie lange
+      # ein WebSocket offen bleibt: Ein Concept-Team-Lauf (Recherche + mehrere
+      # Challenge-Runden) dauert mehrere Minuten. Danach verbindet die UI neu.
       timeoutSeconds: 900
 
-      # The runtime service account. Defaults to the Compute Engine SA if
-      # omitted — uncomment and replace once you create a dedicated one.
+      # Laufzeit-Service-Account. Ohne Angabe: Compute-Engine-Standardkonto
+      # (Rollen siehe scripts/setup_iam.sh). Für ein eigenes Konto:
       # serviceAccountName: agentic-ai-runtime@PROJECT_ID.iam.gserviceaccount.com
 
       containers:
-        # ── Main application container ────────────────────────────────────
+        # ── 1. Haupt-App (Ingress) ────────────────────────────────────────
         - name: app
           image: europe-west3-docker.pkg.dev/PROJECT_ID/agentic-ai-engineering/agentic-ai-engineering:latest
 
+          # Nur der Ingress-Container hat `ports`: Dorthin leitet Cloud Run
+          # den Verkehr. http1 unterstützt WebSockets.
           ports:
             - name: http1
               containerPort: 8080
 
+          # 1 GiB: ADK, google-genai, fpdf2 und fontTools; die HTML-Konzepte
+          # enthalten die eingebetteten Schriften.
           resources:
             limits:
-              memory: 512Mi
               cpu: "1"
+              memory: 1Gi
 
-          # ── Environment ─────────────────────────────────────────────────
           env:
-            # GCP context — used by ADK, telemetry, RAG, etc.
+            # ── Google Cloud ─────────────────────────────────────────────
             - name: GOOGLE_CLOUD_PROJECT
               value: PROJECT_ID
+            # Region für RAG Engine, Agent Runtime (Sessions, Memory Bank).
             - name: GOOGLE_CLOUD_LOCATION
               value: europe-west3
             - name: GOOGLE_CLOUD_STORAGE_BUCKET
-              value: agentic-ai-eng-bucket-ew3
+              value: BUCKET_NAME
+            # Gemini über die Agent Platform (kein API-Key nötig).
             - name: GOOGLE_GENAI_USE_ENTERPRISE
               value: "TRUE"
+            # Gemini-Aufrufe über den Multi-Region-Endpunkt "eu": mehr Kapazität
+            # als eine Einzelregion (weniger 429), Verarbeitung bleibt in der EU.
+            - name: LLM_LOCATION
+              value: eu
 
-            # Agent Runtime (Sessions + Memory Bank) in the same EU region.
+            # ── Agent Runtime (Sessions + Memory Bank) ───────────────────
+            - name: SESSION_BACKEND
+              value: VERTEX
             - name: MEMORY_BANK_LOCATION
               value: europe-west3
+            # Leer: Die App verwendet die Runtime "agentic-ai-engineering-memory"
+            # oder legt sie beim ersten Start an.
+            - name: AGENT_ENGINE_ID
+              value: ""
+            # Leer: Die App verwendet den Korpus mit ihrem Anzeigenamen oder legt
+            # ihn an. Stabil: projects/{id}/locations/{loc}/ragCorpora/{id}.
+            - name: RAG_CORPUS
+              value: ""
 
-            # Logging.
-            - name: LOG_LEVEL
-              value: INFO
-
-            # ADK agent defaults.
+            # ── Agenten ──────────────────────────────────────────────────
             - name: DEFAULT_AGENT_ID
               value: greeting_agent
             - name: DEFAULT_LLM_MODEL
               value: gemini-3.5-flash
-
-            # Session backend: VERTEX on Cloud Run (auto-detected via
-            # K_SERVICE), but pinned explicitly here for clarity.
-            - name: SESSION_BACKEND
-              value: VERTEX
-
-            # RAG corpus — empty means the app reuses the corpus with its
-            # display name, or creates one on first use if none exists.
-            # Pin to projects/{id}/locations/{loc}/ragCorpora/{id} once stable.
-            - name: RAG_CORPUS
+            # Concept Team: maximale Challenge-Runden; Modell des Challengers
+            # (leer = DEFAULT_LLM_MODEL).
+            - name: CONCEPT_MAX_ROUNDS
+              value: "3"
+            - name: CONCEPT_CHALLENGER_MODEL
               value: ""
 
-            # Agent Runtime — empty means the app reuses the runtime named
-            # agentic-ai-engineering-memory, or creates it if none exists.
-            - name: AGENT_ENGINE_ID
-              value: ""
+            # ── Sidecars (gleiche Instanz, daher localhost) ──────────────
+            - name: EVENTS_MCP_URL
+              value: http://localhost:8001/mcp
+            - name: SUMMARY_CRITIC_URL
+              value: http://localhost:8010
 
-            # ── OpenTelemetry → Cloud Trace (OTLP, telemetry.googleapis.com) ─
-            # Needs the Telemetry API enabled and roles/cloudtrace.agent (or
-            # roles/telemetry.tracesWriter) on the runtime service account.
-            # Telemetry auto-enables on Cloud Run (K_SERVICE present), but
-            # being explicit makes the behaviour visible in `gcloud run
-            # services describe`.
+            # ── Logging und OpenTelemetry → Cloud Trace ──────────────────
+            # Braucht die Telemetry API und roles/cloudtrace.agent für den
+            # Laufzeit-Service-Account (deploy/README.md, 1.3).
+            - name: LOG_LEVEL
+              value: INFO
             - name: OTEL_ENABLED
               value: "true"
             - name: OTEL_TRACES_SAMPLER_RATIO
               value: "1.0"
 
-            # ── Secrets ──────────────────────────────────────────────────
-            # Inject a secret as an env var (the secret must already exist
-            # in Secret Manager and the runtime SA needs roles/secretmanager
-            # .secretAccessor):
-            #
-            # - name: SOME_API_KEY
-            #   valueFrom:
-            #     secretKeyRef:
-            #       name: some-api-key   # secret name in Secret Manager
-            #       key: latest          # version
-
-          # ── Probes ───────────────────────────────────────────────────────
-          # Cloud Run uses startup probes during cold-start and liveness
-          # probes thereafter. Both hit the FastAPI GET /health endpoint.
-          # (Avoid /healthz: Cloud Run reserves paths ending in "z" for
-          # external traffic, so it would 404 when called from outside.)
+          # ── Probes (FastAPI GET /health) ─────────────────────────────────
+          # Nicht /healthz: Cloud Run reserviert Pfade auf "z" für sich.
           startupProbe:
             httpGet:
               path: /health
               port: 8080
             timeoutSeconds: 5
             periodSeconds: 5
-            failureThreshold: 12        # allow up to 60s for cold start
+            failureThreshold: 12        # bis zu 60 s Kaltstart
           livenessProbe:
             httpGet:
               path: /health
@@ -170,3 +195,55 @@ spec:
             timeoutSeconds: 5
             periodSeconds: 30
             failureThreshold: 3
+
+        # ── 2. Sidecar: Eventfrog-MCP-Server (Event-Agent) ────────────────
+        # Image aus mcp_servers/eventfrog/Dockerfile; lauscht auf 8001/mcp.
+        - name: eventfrog-mcp
+          image: europe-west3-docker.pkg.dev/PROJECT_ID/agentic-ai-engineering/eventfrog-mcp:latest
+          resources:
+            limits:
+              cpu: "0.5"
+              memory: 256Mi
+          env:
+            # Der API-Key kommt aus Secret Manager (einmal anlegen, siehe
+            # deploy/README.md, 1.3). Der Laufzeit-Service-Account braucht
+            # roles/secretmanager.secretAccessor (scripts/setup_iam.sh).
+            - name: EVENTFROG_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: eventfrog-api-key
+                  key: latest
+            - name: EVENTFROG_LANGUAGE
+              value: de
+            # "Nächstes Wochenende" wird in Schweizer Zeit berechnet.
+            - name: TZ
+              value: Europe/Zurich
+          startupProbe:
+            tcpSocket:
+              port: 8001
+            periodSeconds: 2
+            failureThreshold: 15
+
+        # ── 3. Sidecar: Summary-Critic (A2A) ──────────────────────────────
+        # Image aus external_agents/summary_critic/Dockerfile; lauscht auf 8010.
+        # Kein A2A_API_KEY: Der Sidecar ist von aussen nicht erreichbar.
+        - name: summary-critic
+          image: europe-west3-docker.pkg.dev/PROJECT_ID/agentic-ai-engineering/summary-critic:latest
+          resources:
+            limits:
+              cpu: "0.5"
+              memory: 512Mi
+          env:
+            - name: GOOGLE_GENAI_USE_VERTEXAI
+              value: "TRUE"
+            - name: GOOGLE_CLOUD_PROJECT
+              value: PROJECT_ID
+            - name: GOOGLE_CLOUD_LOCATION
+              value: eu
+            - name: CRITIC_MODEL
+              value: gemini-3.5-flash
+          startupProbe:
+            tcpSocket:
+              port: 8010
+            periodSeconds: 2
+            failureThreshold: 30
