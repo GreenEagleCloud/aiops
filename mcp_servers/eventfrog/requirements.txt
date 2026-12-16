@@ -1,0 +1,3 @@
+mcp>=2.3.0
+# zoneinfo fallback: slim images may not ship /usr/share/zoneinfo (needed for Europe/Zurich)
+tzdata>=2025.2

@@ -1,0 +1,109 @@
+{
+  "eval_set_id": "summarizer_basis",
+  "name": "Summarizer – Grundverhalten",
+  "description": "Regressionstest des Summarizers: Text zusammenfassen ohne Tools, Präferenz im Session-State speichern, gespeicherte Präferenz anwenden, Session-State anzeigen. Bewertet werden die Tool-Trajektorie, die Antwort gegen eine Referenz (LLM-as-a-Judge) und Rubriken.",
+  "eval_cases": [
+    {
+      "eval_id": "text_in_drei_stichpunkten",
+      "conversation": [
+        {
+          "invocation_id": "t1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Fasse diesen Text in genau drei Stichpunkten zusammen:\n\nCloud Run ist eine vollständig verwaltete Serverless-Plattform für Container. Sie skaliert automatisch von null bis zu vielen Instanzen, je nach eingehendem Verkehr. Abgerechnet werden nur CPU, Arbeitsspeicher und die Zeit, in der Anfragen bearbeitet werden. Nachteile sind Kaltstarts bei der ersten Anfrage und ein Zeitlimit von höchstens 60 Minuten pro Anfrage; auch WebSocket-Verbindungen zählen als Anfrage. Weil Instanzen jederzeit gestartet und gestoppt werden, muss der Zustand ausserhalb des Containers liegen, etwa in einer Datenbank oder in Cloud Storage."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "- Cloud Run ist eine vollständig verwaltete Serverless-Plattform, die Container je nach Verkehr automatisch von null bis zu vielen Instanzen skaliert.\n- Abgerechnet werden nur CPU, Arbeitsspeicher und die Bearbeitungszeit der Anfragen.\n- Nachteile sind Kaltstarts und ein Zeitlimit von 60 Minuten pro Anfrage (auch für WebSockets); der Zustand muss ausserhalb des Containers liegen, z. B. in einer Datenbank oder in Cloud Storage."}]
+          },
+          "intermediate_data": {"tool_uses": [], "tool_responses": [], "intermediate_responses": []},
+          "rubrics": [
+            {"rubric_id": "drei_stichpunkte", "rubric_content": {"text_property": "Die Antwort enthält genau drei Stichpunkte als Zusammenfassung (eine kurze Einleitungszeile ist erlaubt)."}},
+            {"rubric_id": "nachteile", "rubric_content": {"text_property": "Die Antwort nennt mindestens einen Nachteil aus dem Text: Kaltstarts oder das Zeitlimit pro Anfrage."}}
+          ]
+        }
+      ],
+      "session_input": {"app_name": "summarizer_agent", "user_id": "eval_text", "state": {}}
+    },
+    {
+      "eval_id": "praeferenz_speichern",
+      "conversation": [
+        {
+          "invocation_id": "p1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Bitte schreib mir alle künftigen Zusammenfassungen auf Englisch und in höchstens zwei Sätzen."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "Verstanden. Ich habe gespeichert, dass deine Zusammenfassungen künftig auf Englisch und in höchstens zwei Sätzen geschrieben werden; das gilt auch in späteren Sitzungen."}]
+          },
+          "intermediate_data": {
+            "tool_uses": [{"name": "save_summary_preferences", "args": {"preferences": "in English, at most two sentences"}}],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {"rubric_id": "bestaetigung", "rubric_content": {"text_property": "Die Antwort bestätigt, dass die Präferenz (Englisch, höchstens zwei Sätze) für künftige Zusammenfassungen gespeichert wurde."}}
+          ]
+        }
+      ],
+      "session_input": {"app_name": "summarizer_agent", "user_id": "eval_speichern", "state": {}}
+    },
+    {
+      "eval_id": "praeferenz_wird_angewendet",
+      "conversation": [
+        {
+          "invocation_id": "a1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Fasse zusammen:\n\nEin Sidecar ist ein zusätzlicher Container, der in derselben Cloud-Run-Instanz neben dem Hauptcontainer läuft. Beide teilen sich das Netzwerk, deshalb erreicht die App den Sidecar über localhost. Von aussen ist nur der Port des Hauptcontainers erreichbar. Sidecars skalieren automatisch mit, weil sie Teil jeder Instanz sind."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "A sidecar is an additional container that runs next to the main container in the same Cloud Run instance and is reached via localhost, while only the main container's port is exposed. Because it is part of every instance, it scales automatically with the app."}]
+          },
+          "intermediate_data": {"tool_uses": [], "tool_responses": [], "intermediate_responses": []},
+          "rubrics": [
+            {"rubric_id": "englisch", "rubric_content": {"text_property": "The response is written in English, as stored in the user's summary preferences."}},
+            {"rubric_id": "zwei_saetze", "rubric_content": {"text_property": "The summary itself has at most two sentences."}}
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "summarizer_agent",
+        "user_id": "eval_anwenden",
+        "state": {"user:summary_preferences": "in English, at most two sentences"}
+      }
+    },
+    {
+      "eval_id": "session_state_anzeigen",
+      "conversation": [
+        {
+          "invocation_id": "s1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Zeig mir den aktuellen Session-State."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "Im Session-State ist im User-Bereich unter user:summary_preferences gespeichert: «in English, at most two sentences». Ausserdem zählt der Agent die Runden (turn_count) in den Bereichen Session, User und App."}]
+          },
+          "intermediate_data": {
+            "tool_uses": [{"name": "show_session_state", "args": {}}],
+            "tool_responses": [],
+            "intermediate_responses": []
+          },
+          "rubrics": [
+            {"rubric_id": "praeferenz_genannt", "rubric_content": {"text_property": "Die Antwort nennt die gespeicherte Präferenz «in English, at most two sentences» (Schlüssel user:summary_preferences)."}}
+          ]
+        }
+      ],
+      "session_input": {
+        "app_name": "summarizer_agent",
+        "user_id": "eval_state",
+        "state": {"user:summary_preferences": "in English, at most two sentences"}
+      }
+    }
+  ]
+}
